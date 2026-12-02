@@ -5,52 +5,1467 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>工具台 · 拆帧 / 封箱</title>
 <style>
-  :root{--bg:#120e14;--card:#1b1520;--line:#33283c;--ink:#e8e2ee;--dim:#9a8fa8;--red2:#e0435f}
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;margin:0}
-  body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
-       font:15px/1.5 -apple-system,"Noto Sans SC","PingFang SC",sans-serif}
-  nav{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 12px;
-      background:var(--card);border-bottom:1px solid var(--line)}
-  nav b{font-size:12.5px;color:var(--dim);font-weight:600;letter-spacing:.5px;margin-right:4px}
-  .tb{font:inherit;font-size:13.5px;color:var(--dim);background:#241b2c;
-      border:1px solid var(--line);border-radius:9px;padding:6px 15px;cursor:pointer;transition:.15s}
-  .tb.on{color:var(--ink);background:#2c2136;border-color:var(--red2)}
-  main{flex:1;position:relative;min-height:0}
-  iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+:root{--bg:#120e14;--card:#1b1520;--line:#33283c;--ink:#e8e2ee;--dim:#9a8fa8;--red2:#e0435f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Noto Sans SC","PingFang SC",sans-serif}
+nav{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+nav b{font-size:12.5px;color:var(--dim);font-weight:600;letter-spacing:.5px;margin-right:4px}
+.tb{font:inherit;font-size:13.5px;color:var(--dim);background:#241b2c;border:1px solid var(--line);border-radius:9px;padding:6px 15px;cursor:pointer;transition:.15s}
+.tb.on{color:var(--ink);background:#2c2136;border-color:var(--red2)}
+main{flex:1;position:relative;min-height:0}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+#boot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6b6076;font-size:13px}
 </style>
 </head>
 <body>
-  <nav>
-    <b>工具台</b>
-    <button class="tb on" data-p="frame">拆帧台</button>
-    <button class="tb" data-p="cipher">封箱台</button>
-  </nav>
-  <main>
-    <iframe id="f-frame" src="webp_slicer_lite.html" title="拆帧台"></iframe>
-    <iframe id="f-cipher" src="cipher.html" title="封箱台" hidden></iframe>
-  </main>
+<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button></nav>
+<main><iframe id="f-frame" title="拆帧台"></iframe><iframe id="f-cipher" title="封箱台" hidden></iframe></main>
+<template id="t-frame">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebP 拆帧台 · 纯前端版</title>
+<style>
+  :root{
+    --bg:#120e14;--card:#1b1520;--line:#33283c;--ink:#e8e2ee;--dim:#9a8fa8;
+    --red:#b3243f;--red2:#e0435f;--silver:#cfc6da;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a2b 0%,var(--bg) 60%);
+    color:var(--ink);min-height:100vh;padding:18px 16px 60px;
+    font:15px/1.6 -apple-system,"Noto Sans SC","PingFang SC",sans-serif;
+  }
+  h1{font-size:19px;margin:0 0 4px;font-weight:600;letter-spacing:.5px}
+  h1 span{color:var(--red2)}
+  .sub{color:var(--dim);font-size:12.5px;margin-bottom:10px}
+  .cap{display:inline-block;font-size:12px;color:#8fe0a8;border:1px solid #2e5940;
+       background:#152019;border-radius:999px;padding:3px 11px;margin-bottom:14px;letter-spacing:.3px}
+  #drop{border:1.5px dashed var(--line);border-radius:14px;background:var(--card);
+        padding:34px 18px;text-align:center;transition:.18s;cursor:pointer}
+  #drop.hot{border-color:var(--red2);background:#241a25;transform:scale(1.005)}
+  #drop b{display:block;font-size:15px;margin-bottom:6px;font-weight:600}
+  #drop i{font-style:normal;color:var(--dim);font-size:12.5px}
+  .btns{display:flex;gap:10px;margin:14px 0 6px;flex-wrap:wrap}
+  button{font:inherit;font-size:13.5px;color:var(--ink);background:#241b2c;
+         border:1px solid var(--line);border-radius:10px;padding:9px 15px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#5a4468;background:#2c2136}
+  button:disabled{opacity:.38;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,var(--red),#8d1a30);border-color:#d1425c}
+  button.primary:hover{background:linear-gradient(180deg,var(--red2),var(--red))}
+  #status{font-size:12.5px;color:var(--dim);margin:10px 2px;min-height:20px;word-break:break-all}
+  #status.err{color:#ff8098}
+  .bar{height:3px;background:#241b2c;border-radius:3px;overflow:hidden;margin-top:10px;display:none}
+  .bar.on{display:block}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red2));transition:width .2s}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+  .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+  .head .n{font-weight:600;font-size:14px;word-break:break-all}
+  .meta{color:var(--dim);font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+  .cell{background:#0d0a10;border:1px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+  .cell img{display:block;width:100%;height:auto;
+    background:repeating-conic-gradient(#221a28 0% 25%,#191320 0% 50%) 50%/16px 16px}
+  .cell .tag{position:absolute;left:0;top:0;background:#000a;color:var(--silver);
+             font-size:11px;padding:2px 6px;border-radius:0 0 8px 0}
+  .cell .dl{position:absolute;right:6px;bottom:6px;background:#000b;border:1px solid #4a3a56;
+            border-radius:8px;padding:3px 8px;font-size:11px;cursor:pointer}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:24px}
+  .panel h2{font-size:15px;margin:0 0 4px;font-weight:600}
+  .panel h2 span{color:var(--red2)}
+  .panel .tip{color:var(--dim);font-size:12px;margin-bottom:10px}
+  .seq{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+  .seq .s{flex:0 0 auto;width:76px;text-align:center}
+  .seq .s img{display:block;width:76px;height:76px;object-fit:contain;border:1px solid var(--line);border-radius:8px;
+    background:#0d0a10;background-image:repeating-conic-gradient(#221a28 0% 25%,#191320 0% 50%);background-size:16px 16px}
+  .seq .s input{width:100%;font:inherit;font-size:11px;text-align:center;background:#0d0a10;color:var(--ink);
+    border:1px solid var(--line);border-radius:6px;padding:2px;margin-top:4px}
+  .seq .s .x{font-size:11px;color:#a4536a;cursor:pointer;margin-top:3px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:9px 0}
+  .row label{font-size:12.5px;color:var(--dim)}
+  .row input[type=number]{width:78px;font:inherit;font-size:13px;background:#0d0a10;color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .row input[type=range]{flex:1;min-width:130px;accent-color:var(--red2)}
+  .row .val{font-size:12px;color:var(--silver);min-width:36px}
+  .hint{color:var(--dim);font-size:12px;margin-top:18px;line-height:1.8;
+        border-top:1px solid var(--line);padding-top:12px}
+  .hint b{color:var(--silver);font-weight:600}
+</style>
+</head>
+<body>
+  <h1>WebP <span>拆帧台</span><em style="font-style:normal;font-size:11px;color:#9a8fa8;border:1px solid #33283c;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:3px">v1.2</em></h1>
+  <div class="sub">纯前端 · 拆帧 + 合成 · 不联网 · 不上传</div>
+  <div class="cap">解码方式：JS 拆块 + 原生图片解码（任何环境可用）</div>
+
+  <div id="drop">
+    <b>把 webp 拖进来，或者点这儿</b>
+    <i>动画 / 静态都收 · 可多选 · 拆出来是带透明通道的 PNG</i>
+  </div>
+  <input id="file" type="file" accept=".webp,image/webp" multiple hidden>
+
+  <div class="btns">
+    <button id="pick" class="primary">选文件</button>
+    <button id="zip" disabled>打包下载 ZIP</button>
+    <button id="clear" disabled>清空</button>
+  </div>
+
+  <div id="status"></div>
+  <div class="bar" id="bar"><i></i></div>
+  <div id="out"></div>
+
+  <div class="panel">
+    <h2>合成 <span>WebP</span></h2>
+    <div class="tip">把帧按顺序缝回一张动图 · 每帧延时、循环次数、质量都能调 · 全程本地，不上传</div>
+    <div class="seq" id="seq"></div>
+    <div class="row">
+      <button id="addImg">加图片</button>
+      <button id="seqClear" disabled>清空序列</button>
+      <span class="meta" id="seqInfo">序列是空的</span>
+    </div>
+    <div class="row">
+      <label>默认延时</label>
+      <input type="number" id="durAll" value="100" min="0" max="65535" step="10">
+      <label>ms</label>
+      <label>循环</label>
+      <input type="number" id="loopN" value="0" min="0" max="65535">
+      <label>（0 = 无限）</label>
+    </div>
+    <div class="row">
+      <label>质量</label>
+      <input type="range" id="q" min="0.3" max="1" step="0.02" value="0.92">
+      <span class="val" id="qv">0.92</span>
+    </div>
+    <div class="row">
+      <button id="mk" class="primary" disabled>合成动图 WebP</button>
+      <button id="mkStill" disabled>导出静态 WebP（首帧）</button>
+    </div>
+    <div class="row">
+      <button id="mkGif" disabled>导出 GIF（微信 / QQ 用）</button>
+      <label>最长边</label>
+      <input type="number" id="gifSide" value="480" min="0" max="4096" step="16">
+      <label>px（0 = 原尺寸）</label>
+    </div>
+  </div>
+  <input id="imgIn" type="file" accept="image/*" multiple hidden>
+
+  <div class="hint">
+    <b>说明</b><br>
+    · 帧是从 ANMF 块里切出来，拼成独立静态 webp 再解码的，所以不受 https / localhost 限制。<br>
+    · 合成按 webp 规范的 blend / dispose 规则逐帧叠加，跟播放器看到的一致。<br>
+    · 拆出来是 PNG，透明通道保留；帧延时取自文件本身。
+  </div>
+
 <script>
 (function(){
   'use strict';
-  var btns = document.querySelectorAll('.tb');
-  var panes = { frame: document.getElementById('f-frame'), cipher: document.getElementById('f-cipher') };
+  var $ = function(id){ return document.getElementById(id); };
+  var drop=$('drop'), fileInput=$('file'), outEl=$('out'), statusEl=$('status'),
+      bar=$('bar'), barIn=bar.querySelector('i'),
+      btnZip=$('zip'), btnClear=$('clear'), btnPick=$('pick');
+  var results = [];
 
-  function show(p){
-    if(!panes[p]) p = 'frame';
-    Array.prototype.forEach.call(btns, function(b){
-      b.classList.toggle('on', b.getAttribute('data-p') === p);
+  function say(msg, isErr){
+    statusEl.textContent = msg || '';
+    statusEl.className = isErr ? 'err' : '';
+  }
+  function prog(p){
+    if(p===null){ bar.classList.remove('on'); barIn.style.width='0%'; return; }
+    bar.classList.add('on'); barIn.style.width = Math.max(0,Math.min(1,p))*100 + '%';
+  }
+  function frameName(name, i){
+    return name.replace(/\.webp$/i,'') + '_frame' + String(i).padStart(3,'0') + '.png';
+  }
+  function reset(){
+    results.forEach(function(r){ r.frames.forEach(function(f){ URL.revokeObjectURL(f.url); }); });
+    results = []; outEl.innerHTML = '';
+    btnZip.disabled = true; btnClear.disabled = true;
+  }
+  function toPng(cv){
+    return new Promise(function(res, rej){
+      cv.toBlob(function(b){ b ? res(b) : rej(new Error('PNG 导出失败')); }, 'image/png');
     });
-    Object.keys(panes).forEach(function(k){ panes[k].hidden = (k !== p); });
-    try{ history.replaceState(null, '', '#' + p); }catch(e){}
   }
 
-  Array.prototype.forEach.call(btns, function(b){
-    b.addEventListener('click', function(){ show(b.getAttribute('data-p')); });
+  /* ================= RIFF / WebP 解析 ================= */
+  function u24(dv, o){ return dv.getUint8(o) | (dv.getUint8(o+1) << 8) | (dv.getUint8(o+2) << 16); }
+  function tag(b, o){ return String.fromCharCode(b[o], b[o+1], b[o+2], b[o+3]); }
+
+  function parseWebp(buf){
+    if(buf.length < 16 || tag(buf,0) !== 'RIFF' || tag(buf,8) !== 'WEBP') throw new Error('这不是 webp 文件');
+    var dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    var pos = 12, canvasW = 0, canvasH = 0, loop = 0, frames = [], anim = false;
+
+    while(pos + 8 <= buf.length){
+      var t = tag(buf, pos), sz = dv.getUint32(pos+4, true), d = pos+8;
+      var next = pos + 8 + sz + (sz & 1);
+
+      if(t === 'VP8X'){
+        canvasW = u24(dv, d+4) + 1;
+        canvasH = u24(dv, d+7) + 1;
+      } else if(t === 'ANIM'){
+        anim = true;
+        loop = dv.getUint16(d+4, true);
+      } else if(t === 'ANMF'){
+        anim = true;
+        var fl = dv.getUint8(d+15);
+        var subs = [], p = d + 16;
+        while(p + 8 <= d + sz){
+          var s2 = tag(buf, p), n2 = dv.getUint32(p+4, true);
+          subs.push({ type: s2, data: buf.subarray(p+8, p+8+n2) });
+          p += 8 + n2 + (n2 & 1);
+        }
+        frames.push({
+          x: u24(dv, d) * 2, y: u24(dv, d+3) * 2,
+          w: u24(dv, d+6) + 1, h: u24(dv, d+9) + 1,
+          dur: u24(dv, d+12),
+          dispose: (fl & 2) ? 1 : 0,   /* bit1：这一帧用完后清背景 */
+          blend: (fl & 1) ? 1 : 0,     /* bit0：1 = 不混合，直接盖 */
+          subs: subs
+        });
+      }
+      if(next <= pos) break;
+      pos = next;
+    }
+    return { canvasW: canvasW, canvasH: canvasH, loop: loop, anim: anim, frames: frames };
+  }
+
+  /* 把一帧的 ALPH/VP8/VP8L 拼成一张可独立解码的静态 webp */
+  function makeChunk(type, data){
+    var pad = data.length & 1;
+    var out = new Uint8Array(8 + data.length + pad);
+    for(var i=0;i<4;i++) out[i] = type.charCodeAt(i);
+    new DataView(out.buffer).setUint32(4, data.length, true);
+    out.set(data, 8);
+    return out;
+  }
+
+  function buildFrameWebp(f){
+    var hasAlpha = f.subs.some(function(s){ return s.type === 'ALPH'; });
+    var parts = [];
+    if(hasAlpha){
+      var v = new Uint8Array(10);
+      v[0] = 0x10;
+      var w = f.w - 1, h = f.h - 1;
+      v[4] = w & 255; v[5] = (w >> 8) & 255; v[6] = (w >> 16) & 255;
+      v[7] = h & 255; v[8] = (h >> 8) & 255; v[9] = (h >> 16) & 255;
+      parts.push(makeChunk('VP8X', v));
+    }
+    ['ALPH', 'VP8 ', 'VP8L'].forEach(function(t){
+      f.subs.forEach(function(s){ if(s.type === t) parts.push(makeChunk(t, s.data)); });
+    });
+    var total = 4;
+    parts.forEach(function(p){ total += p.length; });
+    var out = new Uint8Array(8 + total);
+    out[0]=82; out[1]=73; out[2]=70; out[3]=70;      /* RIFF */
+    new DataView(out.buffer).setUint32(4, total, true);
+    out[8]=87; out[9]=69; out[10]=66; out[11]=80;   /* WEBP */
+    var off = 12;
+    parts.forEach(function(p){ out.set(p, off); off += p.length; });
+    return out;
+  }
+
+  /* 借原生图片解码（不受安全源限制） */
+  function decodeStatic(bytes){
+    var blob = new Blob([bytes], { type: 'image/webp' });
+    if(window.createImageBitmap){
+      return createImageBitmap(blob).catch(function(){ return decodeViaImg(blob); });
+    }
+    return decodeViaImg(blob);
+  }
+  function decodeViaImg(blob){
+    return new Promise(function(res, rej){
+      var im = new Image(), url = URL.createObjectURL(blob);
+      im.onload = function(){ res(im); };
+      im.onerror = function(){ URL.revokeObjectURL(url); rej(new Error('这一帧解不开')); };
+      im.src = url;
+    });
+  }
+
+  /* ================= 主流程 ================= */
+  async function handleFiles(files){
+    reset(); say('');
+    var totalFrames = 0;
+    for(var i=0;i<files.length;i++){
+      say('正在拆：' + files[i].name + '（' + (i+1) + '/' + files.length + '）');
+      try{
+        var item = await processFile(files[i]);
+        if(item){ results.push(item); renderItem(item); totalFrames += item.frames.length; }
+      }catch(e){
+        say('拆失败：' + files[i].name + ' → ' + (e && e.message ? e.message : e), true);
+      }
+    }
+    prog(null);
+    if(results.length){
+      say('拆完了 —— ' + results.length + ' 个文件，共 ' + totalFrames + ' 帧。');
+      btnZip.disabled = false; btnClear.disabled = false;
+      if(new URLSearchParams(location.search).get('auto')){
+        var all = [];
+        results.forEach(function(r){
+          r.frames.forEach(function(f){ all.push({ blob: f.blob, dur: (f.dur === null ? undefined : f.dur) }); });
+        });
+        await addSeq(all);
+        if(new URLSearchParams(location.search).get('auto') === 'gif') doMakeGif();
+        else doMake(false);
+      }
+    }
+  }
+
+  async function processFile(file){
+    var buf = new Uint8Array(await file.arrayBuffer());
+    var info = parseWebp(buf);
+    var framesOut = [];
+
+    /* 静态 webp：整张当一帧 */
+    if(!info.anim || !info.frames.length){
+      var bmp0 = await decodeStatic(buf);
+      var w0 = bmp0.width, h0 = bmp0.height;
+      var cv0 = document.createElement('canvas');
+      cv0.width = w0; cv0.height = h0;
+      cv0.getContext('2d').drawImage(bmp0, 0, 0);
+      var bl0 = await toPng(cv0);
+      framesOut.push({ url: URL.createObjectURL(bl0), blob: bl0, dur: null, name: frameName(file.name, 0) });
+      return { name: file.name, w: w0, h: h0, anim: false, frames: framesOut };
+    }
+
+    /* 动画 webp：逐帧合成 */
+    var W = info.canvasW, H = info.canvasH;
+    if(!W || !H){
+      W = 0; H = 0;
+      info.frames.forEach(function(f){ W = Math.max(W, f.x + f.w); H = Math.max(H, f.y + f.h); });
+    }
+    var acc = document.createElement('canvas');
+    acc.width = W; acc.height = H;
+    var ctx = acc.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    var pendingClear = null;
+
+    for(var i=0;i<info.frames.length;i++){
+      var f = info.frames[i];
+      prog((i + 1) / info.frames.length);
+
+      if(pendingClear){
+        ctx.clearRect(pendingClear.x, pendingClear.y, pendingClear.w, pendingClear.h);
+        pendingClear = null;
+      }
+      var hasBitmap = f.subs.some(function(s){ return s.type === 'VP8 ' || s.type === 'VP8L'; });
+      if(hasBitmap){
+        var bmp = await decodeStatic(buildFrameWebp(f));
+        if(f.blend) ctx.clearRect(f.x, f.y, f.w, f.h);   /* do-not-blend：先清再盖 */
+        ctx.drawImage(bmp, f.x, f.y, f.w, f.h);
+        if(bmp.close) bmp.close();
+      }
+
+      var blob = await toPng(acc);
+      framesOut.push({
+        url: URL.createObjectURL(blob), blob: blob,
+        dur: f.dur > 0 ? f.dur : null,
+        name: frameName(file.name, i)
+      });
+      if(f.dispose) pendingClear = { x: f.x, y: f.y, w: f.w, h: f.h };
+      if(i % 6 === 5) await new Promise(function(r){ setTimeout(r, 0); });
+    }
+    return { name: file.name, w: W, h: H, anim: true, frames: framesOut };
+  }
+
+  /* ================= 渲染 ================= */
+  function renderItem(item){
+    var box = document.createElement('div'); box.className = 'item';
+    var head = document.createElement('div'); head.className = 'head';
+    var n = document.createElement('div'); n.className = 'n'; n.textContent = item.name;
+    var meta = document.createElement('div'); meta.className = 'meta';
+    meta.textContent = item.w + '×' + item.h + ' · ' + item.frames.length + ' 帧 · ' + (item.anim ? '动画' : '静态');
+    head.appendChild(n); head.appendChild(meta);
+    var send = document.createElement('button');
+    send.textContent = '送进合成';
+    send.style.cssText = 'font-size:12px;padding:4px 10px;margin-left:auto';
+    send.addEventListener('click', function(){
+      addSeq(item.frames.map(function(f){
+        return { blob: f.blob, dur: (f.dur === null ? undefined : f.dur) };
+      }));
+    });
+    head.appendChild(send);
+
+    var grid = document.createElement('div'); grid.className = 'grid';
+    item.frames.forEach(function(f, i){
+      var cell = document.createElement('div'); cell.className = 'cell';
+      var img = document.createElement('img');
+      img.src = f.url; img.alt = ''; img.loading = 'lazy';
+      var tg = document.createElement('div'); tg.className = 'tag';
+      tg.textContent = '#' + i + (f.dur !== null ? ' · ' + f.dur + 'ms' : '');
+      var dl = document.createElement('div'); dl.className = 'dl'; dl.textContent = '存';
+      dl.addEventListener('click', function(){ saveOne(f); });
+      cell.appendChild(img); cell.appendChild(tg); cell.appendChild(dl);
+      grid.appendChild(cell);
+    });
+    box.appendChild(head); box.appendChild(grid);
+    outEl.appendChild(box);
+  }
+
+  function saveOne(f){
+    var a = document.createElement('a');
+    a.href = f.url; a.download = f.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  /* ================= ZIP（store） ================= */
+  var CRC = (function(){
+    var t = new Uint32Array(256);
+    for(var i=0;i<256;i++){
+      var c = i;
+      for(var k=0;k<8;k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8){
+    var c = 0xFFFFFFFF;
+    for(var i=0;i<u8.length;i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zipStore(entries){
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    entries.forEach(function(e){
+      var nb = enc.encode(e.name), crc = crc32(e.data), size = e.data.length;
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true);
+      lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, 0, true); lh.setUint16(12, 0, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
+      lh.setUint16(26, nb.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), nb, e.data);
+
+      var cd = new DataView(new ArrayBuffer(46));
+      cd.setUint32(0, 0x02014b50, true); cd.setUint16(4, 20, true);
+      cd.setUint16(6, 20, true); cd.setUint16(8, 0x0800, true);
+      cd.setUint16(10, 0, true); cd.setUint16(12, 0, true); cd.setUint16(14, 0, true);
+      cd.setUint32(16, crc, true); cd.setUint32(20, size, true); cd.setUint32(24, size, true);
+      cd.setUint16(28, nb.length, true); cd.setUint16(30, 0, true);
+      cd.setUint16(32, 0, true); cd.setUint16(34, 0, true);
+      cd.setUint16(36, 0, true); cd.setUint32(38, 0, true);
+      cd.setUint32(42, offset, true);
+      central.push(new Uint8Array(cd.buffer), nb);
+      offset += 30 + nb.length + size;
+    });
+    var cdSize = central.reduce(function(s,a){ return s + a.length; }, 0);
+    var eo = new DataView(new ArrayBuffer(22));
+    eo.setUint32(0, 0x06054b50, true);
+    eo.setUint16(8, entries.length, true);
+    eo.setUint16(10, entries.length, true);
+    eo.setUint32(12, cdSize, true);
+    eo.setUint32(16, offset, true);
+    return new Blob(parts.concat(central, [new Uint8Array(eo.buffer)]), { type: 'application/zip' });
+  }
+
+  async function doZip(){
+    if(!results.length) return;
+    say('正在打包…'); prog(0.5);
+    try{
+      var entries = [], used = {};
+      for(var r of results){
+        for(var f of r.frames){
+          var nm = f.name;
+          if(used[nm]){ var k = 2; while(used[nm.replace(/\.png$/, '_' + k + '.png')]) k++; nm = nm.replace(/\.png$/, '_' + k + '.png'); }
+          used[nm] = 1;
+          entries.push({ name: nm, data: new Uint8Array(await f.blob.arrayBuffer()) });
+        }
+      }
+      var zip = zipStore(entries);
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(zip);
+      a.download = 'webp_frames_' + Date.now() + '.zip';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+      prog(null);
+      say('打包好了 —— ' + entries.length + ' 张 PNG。');
+    }catch(e){
+      prog(null);
+      say('打包失败：' + (e && e.message ? e.message : e), true);
+    }
+  }
+
+  /* ================= 合成 WebP ================= */
+  var seq = [];
+  var seqEl=$('seq'), seqInfo=$('seqInfo'), btnAddImg=$('addImg'), imgIn=$('imgIn'),
+      btnSeqClear=$('seqClear'), durAll=$('durAll'), loopN=$('loopN'),
+      qIn=$('q'), qv=$('qv'), btnMk=$('mk'), btnMkStill=$('mkStill'),
+      btnGif=$('mkGif'), gifSide=$('gifSide');
+
+  function setU24(a, o, v){ a[o]=v&255; a[o+1]=(v>>8)&255; a[o+2]=(v>>16)&255; }
+
+  /* 把编码出来的静态 webp 拆回块，供重新封装 */
+  function splitChunks(bytes){
+    if(bytes.length < 16 || tag(bytes,0) !== 'RIFF' || tag(bytes,8) !== 'WEBP')
+      throw new Error('编码结果不是 webp');
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var pos = 12, out = [];
+    while(pos + 8 <= bytes.length){
+      var t = tag(bytes, pos), sz = dv.getUint32(pos+4, true);
+      out.push({ type: t, data: bytes.subarray(pos+8, pos+8+sz) });
+      var next = pos + 8 + sz + (sz & 1);
+      if(next <= pos) break;
+      pos = next;
+    }
+    return out;
+  }
+
+  /* 封装成动画 webp：VP8X + ANIM + 若干 ANMF */
+  function buildAnim(frames, W, H, loop){
+    var parts = [];
+    var hasAlpha = frames.some(function(f){
+      return f.subs.some(function(s){ return s.type === 'ALPH'; });
+    });
+    var v = new Uint8Array(10);
+    v[0] = 0x02 | (hasAlpha ? 0x10 : 0);   /* bit1 动画、bit4 alpha */
+    setU24(v, 4, W-1); setU24(v, 7, H-1);
+    parts.push(makeChunk('VP8X', v));
+
+    var an = new Uint8Array(6);
+    an[4] = loop & 255; an[5] = (loop >> 8) & 255;
+    parts.push(makeChunk('ANIM', an));
+
+    frames.forEach(function(f){
+      var head = new Uint8Array(16);
+      setU24(head, 0, 0);      /* 帧左上角 x，字段里写的是 x/2 */
+      setU24(head, 3, 0);      /* y/2 */
+      setU24(head, 6, W-1);
+      setU24(head, 9, H-1);
+      setU24(head, 12, f.dur);
+      head[15] = 0x03;         /* bit0 不混合、bit1 用后清背景 */
+      var body = [head];
+      ['ALPH','VP8 ','VP8L'].forEach(function(t){
+        f.subs.forEach(function(s){ if(s.type === t) body.push(makeChunk(t, s.data)); });
+      });
+      var sz = 0; body.forEach(function(b){ sz += b.length; });
+      var joined = new Uint8Array(sz), off = 0;
+      body.forEach(function(b){ joined.set(b, off); off += b.length; });
+      parts.push(makeChunk('ANMF', joined));
+    });
+
+    return riff(parts);
+  }
+
+  function buildStill(f, W, H){
+    var parts = [];
+    var hasAlpha = f.subs.some(function(s){ return s.type === 'ALPH'; });
+    var v = new Uint8Array(10);
+    v[0] = hasAlpha ? 0x10 : 0;
+    setU24(v, 4, W-1); setU24(v, 7, H-1);
+    parts.push(makeChunk('VP8X', v));
+    ['ALPH','VP8 ','VP8L'].forEach(function(t){
+      f.subs.forEach(function(s){ if(s.type === t) parts.push(makeChunk(t, s.data)); });
+    });
+    return riff(parts);
+  }
+
+  function riff(parts){
+    var total = 4;
+    parts.forEach(function(p){ total += p.length; });
+    var out = new Uint8Array(8 + total);
+    out[0]=82; out[1]=73; out[2]=70; out[3]=70;      /* RIFF */
+    new DataView(out.buffer).setUint32(4, total, true);
+    out[8]=87; out[9]=69; out[10]=66; out[11]=80;   /* WEBP */
+    var o = 12;
+    parts.forEach(function(p){ out.set(p, o); o += p.length; });
+    return out;
+  }
+
+  /* ---------- GIF 编码（自带 LZW，不靠外部库） ---------- */
+  var GIF_TRANS = 255;
+
+  function gifPalette(){
+    var pal = new Uint8Array(768);
+    for(var r=0;r<6;r++) for(var g=0;g<6;g++) for(var b=0;b<6;b++){
+      var i = (r*36 + g*6 + b) * 3;
+      pal[i] = Math.round(r*255/5);
+      pal[i+1] = Math.round(g*255/5);
+      pal[i+2] = Math.round(b*255/5);
+    }
+    for(var k=0;k<39;k++){
+      var v = Math.round(k*255/38), j = (216 + k) * 3;
+      pal[j] = pal[j+1] = pal[j+2] = v;
+    }
+    return pal;
+  }
+
+  function gifQuantize(d, n){
+    var idx = new Uint8Array(n);
+    for(var i=0,p=0;i<n;i++,p+=4){
+      if(d[p+3] < 128){ idx[i] = GIF_TRANS; continue; }
+      var ri = Math.round(d[p]*5/255), gi = Math.round(d[p+1]*5/255), bi = Math.round(d[p+2]*5/255);
+      idx[i] = ri*36 + gi*6 + bi;
+    }
+    return idx;
+  }
+
+  function gifLZW(minSize, px){
+    var clear = 1 << minSize, eoi = clear + 1;
+    var codeSize = minSize + 1, next = eoi + 1;
+    var dict = new Map(), bytes = [], acc = 0, accBits = 0;
+    function emit(code){
+      acc |= code << accBits;
+      accBits += codeSize;
+      while(accBits >= 8){ bytes.push(acc & 255); acc >>= 8; accBits -= 8; }
+    }
+    emit(clear);
+    var cur = px[0] & 255;
+    for(var i=1;i<px.length;i++){
+      var k = px[i] & 255, key = (cur << 8) | k, v = dict.get(key);
+      if(v !== undefined){ cur = v; continue; }
+      emit(cur);
+      if(next === 4096){
+        emit(clear); dict.clear(); next = eoi + 1; codeSize = minSize + 1;
+      }else{
+        if(next >= (1 << codeSize) && codeSize < 12) codeSize++;
+        dict.set(key, next++);
+      }
+      cur = k;
+    }
+    emit(cur); emit(eoi);
+    if(accBits > 0) bytes.push(acc & 255);
+    return bytes;
+  }
+
+  function gifBlob(frames, W, H, loop){
+    var out = [];
+    function b(v){ out.push(v & 255); }
+    function str(s){ for(var i=0;i<s.length;i++) out.push(s.charCodeAt(i)); }
+    function u16(v){ out.push(v & 255, (v >> 8) & 255); }
+
+    str('GIF89a');
+    u16(W); u16(H);
+    b(0xF7);                       /* 带全局色表 · 256 色 */
+    b(0); b(0);                    /* 背景索引 · 像素比 */
+    var pal = gifPalette();
+    for(var i=0;i<768;i++) out.push(pal[i]);
+
+    b(0x21); b(0xFF); b(0x0B); str('NETSCAPE2.0');
+    b(0x03); b(0x01); u16(loop & 0xFFFF); b(0x00);
+
+    frames.forEach(function(f){
+      b(0x21); b(0xF9); b(0x04);
+      b(0x0B);                     /* disposal=2 · 透明索引启用 */
+      u16(f.delay);                /* 延时，单位 1/100 秒 */
+      b(GIF_TRANS); b(0x00);
+
+      b(0x2C);
+      u16(0); u16(0); u16(W); u16(H);
+      b(0x00);                     /* 不带局部色表、不交错 */
+
+      b(8);
+      var data = gifLZW(8, f.idx), p = 0;
+      while(p < data.length){
+        var n = Math.min(255, data.length - p);
+        b(n);
+        for(var j=0;j<n;j++) out.push(data[p+j]);
+        p += n;
+      }
+      b(0x00);
+    });
+    b(0x3B);
+
+    return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+  }
+
+  async function doMakeGif(){
+    if(!seq.length) return;
+    btnGif.disabled = true;
+    say('正在编 GIF…'); prog(0.02);
+    try{
+      var W0 = 0, H0 = 0;
+      seq.forEach(function(s){ W0 = Math.max(W0, s.w); H0 = Math.max(H0, s.h); });
+      var cap = parseInt(gifSide.value, 10) || 0;
+      var sc = (cap > 0 && Math.max(W0, H0) > cap) ? cap / Math.max(W0, H0) : 1;
+      var W = Math.max(1, Math.round(W0*sc)), H = Math.max(1, Math.round(H0*sc));
+      var loop = Math.max(0, Math.min(65535, parseInt(loopN.value, 10) || 0));
+      var dflt = Math.max(0, Math.min(65535, parseInt(durAll.value, 10) || 0));
+      var frames = [];
+
+      for(var i=0;i<seq.length;i++){
+        var s = seq[i];
+        prog((i+1) / (seq.length + 1));
+        var bmp = await createImageBitmap(s.blob);
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var cx = cv.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        var k = Math.min(W / s.w, H / s.h);
+        var dw = Math.max(1, Math.round(s.w*k)), dh = Math.max(1, Math.round(s.h*k));
+        cx.drawImage(bmp, Math.round((W-dw)/2), Math.round((H-dh)/2), dw, dh);
+        if(bmp.close) bmp.close();
+        var d = cx.getImageData(0, 0, W, H).data;
+        var dur = (s.dur === null ? dflt : s.dur);
+        frames.push({ idx: gifQuantize(d, W*H), delay: Math.max(2, Math.round(dur/10)) });
+        await new Promise(function(r2){ setTimeout(r2, 0); });
+      }
+
+      prog(0.95);
+      var blob = gifBlob(frames, W, H, loop);
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'anim_' + Date.now() + '.gif';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+      prog(null);
+      say('GIF 好了 —— ' + frames.length + ' 帧，' + W + '×' + H + '，' + (blob.size/1024).toFixed(1) + ' KB。');
+    }catch(e){
+      prog(null);
+      say('GIF 失败：' + (e && e.message ? e.message : e), true);
+    }
+    btnGif.disabled = !seq.length;
+  }
+
+  /* ---------- 序列 ---------- */
+  function renderSeq(){
+    seqEl.innerHTML = '';
+    seq.forEach(function(s, i){
+      var box = document.createElement('div'); box.className = 's';
+      var im = document.createElement('img'); im.src = s.url; im.alt = '';
+      var inp = document.createElement('input');
+      inp.type = 'number'; inp.min = 0; inp.max = 65535; inp.step = 10;
+      inp.value = s.dur === null ? (parseInt(durAll.value,10) || 100) : s.dur;
+      inp.title = '这一帧的延时（毫秒）';
+      inp.addEventListener('input', function(){
+        s.dur = Math.max(0, Math.min(65535, parseInt(inp.value,10) || 0));
+      });
+      var x = document.createElement('div'); x.className = 'x'; x.textContent = '移除';
+      x.addEventListener('click', function(){
+        URL.revokeObjectURL(s.url); seq.splice(i,1); renderSeq();
+      });
+      box.appendChild(im); box.appendChild(inp); box.appendChild(x);
+      seqEl.appendChild(box);
+    });
+    var on = seq.length > 0;
+    btnMk.disabled = !on; btnMkStill.disabled = !on; btnSeqClear.disabled = !on;
+    btnGif.disabled = !on;
+    seqInfo.textContent = on ? ('序列 ' + seq.length + ' 帧') : '序列是空的';
+  }
+
+  async function addSeq(list){
+    for(var i=0;i<list.length;i++){
+      try{
+        var bmp = await createImageBitmap(list[i].blob);
+        var w = bmp.width, h = bmp.height;
+        if(bmp.close) bmp.close();
+        seq.push({
+          url: URL.createObjectURL(list[i].blob), blob: list[i].blob,
+          w: w, h: h, dur: (list[i].dur === undefined ? null : list[i].dur)
+        });
+      }catch(e){ /* 坏图跳过 */ }
+    }
+    renderSeq();
+  }
+
+  function toWebpBlob(cv, quality){
+    return new Promise(function(res, rej){
+      cv.toBlob(function(b){ b ? res(b) : rej(new Error('webp 导出失败')); }, 'image/webp', quality);
+    });
+  }
+
+  async function doMake(onlyFirst){
+    if(!seq.length) return;
+    btnMk.disabled = true; btnMkStill.disabled = true;
+    say('正在合成…'); prog(0.02);
+    try{
+      var W = 0, H = 0;
+      seq.forEach(function(s){ W = Math.max(W, s.w); H = Math.max(H, s.h); });
+      var quality = parseFloat(qIn.value) || 0.92;
+      var loop = Math.max(0, Math.min(65535, parseInt(loopN.value,10) || 0));
+      var dflt = Math.max(0, Math.min(65535, parseInt(durAll.value,10) || 0));
+      var list = onlyFirst ? [seq[0]] : seq;
+      var frames = [];
+
+      for(var i=0;i<list.length;i++){
+        var s = list[i];
+        prog((i+1) / (list.length + 1));
+        var bmp = await createImageBitmap(s.blob);
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var cx = cv.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        var sc = Math.min(W / s.w, H / s.h);
+        var dw = Math.max(1, Math.round(s.w * sc)), dh = Math.max(1, Math.round(s.h * sc));
+        cx.drawImage(bmp, Math.round((W-dw)/2), Math.round((H-dh)/2), dw, dh);
+        if(bmp.close) bmp.close();
+        var bytes = new Uint8Array(await (await toWebpBlob(cv, quality)).arrayBuffer());
+        var subs = splitChunks(bytes).filter(function(c){
+          return c.type === 'ALPH' || c.type === 'VP8 ' || c.type === 'VP8L';
+        });
+        if(!subs.length) throw new Error('第 ' + (i+1) + ' 帧没编出图像数据');
+        frames.push({ subs: subs, dur: (s.dur === null ? dflt : s.dur) });
+        if(i % 4 === 3) await new Promise(function(r2){ setTimeout(r2, 0); });
+      }
+
+      prog(0.95);
+      var out, name;
+      if(onlyFirst){
+        out = buildStill(frames[0], W, H);
+        name = 'still_' + Date.now() + '.webp';
+      }else{
+        out = buildAnim(frames, W, H, loop);
+        name = 'anim_' + Date.now() + '.webp';
+      }
+      var blob = new Blob([out], { type: 'image/webp' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+      prog(null);
+      say('合成好了 —— ' + frames.length + ' 帧，' + W + '×' + H + '，' + (out.length/1024).toFixed(1) + ' KB。');
+    }catch(e){
+      prog(null);
+      say('合成失败：' + (e && e.message ? e.message : e), true);
+    }
+    btnMk.disabled = !seq.length; btnMkStill.disabled = !seq.length;
+    btnGif.disabled = !seq.length;
+  }
+
+  btnAddImg.addEventListener('click', function(){ imgIn.click(); });
+  imgIn.addEventListener('change', function(e){
+    var fs = Array.prototype.slice.call(e.target.files || []);
+    imgIn.value = '';
+    if(!fs.length) return;
+    addSeq(fs.map(function(f){ return { blob: f }; })).then(function(){
+      say('已加入 ' + fs.length + ' 张图。');
+    });
+  });
+  btnSeqClear.addEventListener('click', function(){
+    seq.forEach(function(s){ URL.revokeObjectURL(s.url); });
+    seq = []; renderSeq();
+  });
+  qIn.addEventListener('input', function(){ qv.textContent = parseFloat(qIn.value).toFixed(2); });
+  durAll.addEventListener('change', function(){ renderSeq(); });
+  btnMk.addEventListener('click', function(){ doMake(false); });
+  btnMkStill.addEventListener('click', function(){ doMake(true); });
+  btnGif.addEventListener('click', function(){ doMakeGif(); });
+
+  /* ================= 事件 ================= */
+  btnPick.addEventListener('click', function(){ fileInput.click(); });
+  drop.addEventListener('click', function(){ fileInput.click(); });
+  fileInput.addEventListener('change', function(e){
+    var fs = Array.prototype.slice.call(e.target.files || []);
+    fileInput.value = '';
+    if(fs.length) handleFiles(fs);
+  });
+  ['dragenter','dragover'].forEach(function(t){
+    drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.add('hot'); });
+  });
+  ['dragleave','drop'].forEach(function(t){
+    drop.addEventListener(t, function(e){ e.preventDefault(); drop.classList.remove('hot'); });
+  });
+  drop.addEventListener('drop', function(e){
+    var fs = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || [])
+      .filter(function(f){ return /\.webp$/i.test(f.name) || f.type === 'image/webp'; });
+    if(fs.length) handleFiles(fs);
+    else say('拖进来的不是 webp。', true);
+  });
+  btnZip.addEventListener('click', doZip);
+  btnClear.addEventListener('click', function(){ reset(); say(''); });
+
+  /* 可选：?src=某个 webp 的地址，打开即拆 */
+  try{
+    var q = new URLSearchParams(location.search).get('src');
+    if(q){
+      say('正在取远程文件…');
+      fetch(q).then(function(r){ return r.blob(); }).then(function(b){
+        var nm = decodeURIComponent(q.split('/').pop() || 'remote') || 'remote.webp';
+        return handleFiles([ new File([b], /\.webp$/i.test(nm) ? nm : nm + '.webp', { type: 'image/webp' }) ]);
+      }).catch(function(e){ say('取不回来：' + (e && e.message ? e.message : e), true); });
+    }
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
+</template>
+<template id="t-cipher">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>加密封箱 · 本地 AES-GCM</title>
+<style>
+  :root{--bg:#120e14;--card:#1b1520;--line:#33283c;--ink:#e8e2ee;--dim:#9a8fa8;
+        --red:#b3243f;--red2:#e0435f;--silver:#cfc6da}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a2b 0%,var(--bg) 60%);
+       color:var(--ink);min-height:100vh;padding:18px 16px 60px;
+       font:15px/1.6 -apple-system,"Noto Sans SC","PingFang SC",sans-serif}
+  h1{font-size:19px;margin:0 0 4px;font-weight:600;letter-spacing:.5px}
+  h1 span{color:var(--red2)}
+  h1 em{font-style:normal;font-size:11px;color:#9a8fa8;border:1px solid var(--line);
+        border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:3px}
+  .sub{color:var(--dim);font-size:12.5px;margin-bottom:14px}
+  .tabs{display:flex;gap:8px;margin-bottom:14px}
+  .tab{font:inherit;font-size:13.5px;color:var(--dim);background:#1b1520;
+       border:1px solid var(--line);border-radius:10px;padding:8px 16px;cursor:pointer}
+  .tab.on{color:var(--ink);background:#2c2136;border-color:#6a4a7c}
+  .drop{border:1.5px dashed var(--line);border-radius:14px;background:var(--card);
+        padding:30px 18px;text-align:center;transition:.18s;cursor:pointer}
+  .drop.hot{border-color:var(--red2);background:#241a25}
+  .drop b{display:block;font-size:15px;margin-bottom:6px;font-weight:600}
+  .drop i{font-style:normal;color:var(--dim);font-size:12.5px}
+  .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:11px 0}
+  .row label{font-size:12.5px;color:var(--dim);min-width:64px}
+  .row input{flex:1;min-width:130px;font:inherit;font-size:14px;background:#0d0a10;
+             color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 11px}
+  button{font:inherit;font-size:13.5px;color:var(--ink);background:#241b2c;
+         border:1px solid var(--line);border-radius:10px;padding:9px 15px;cursor:pointer}
+  button:disabled{opacity:.38;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,var(--red),#8d1a30);border-color:#d1425c}
+  button.mini{font-size:11.5px;padding:6px 10px}
+  .meta{color:var(--dim);font-size:12px;word-break:break-all}
+  #status{font-size:12.5px;color:var(--dim);margin:14px 2px;min-height:20px;word-break:break-all}
+  #status.err{color:#ff8098}
+  .bar{height:3px;background:#241b2c;border-radius:3px;overflow:hidden;margin-top:6px;display:none}
+  .bar.on{display:block}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red2));transition:width .2s}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+  .card .n{font-weight:600;font-size:14px;word-break:break-all}
+  .hint{color:var(--dim);font-size:12px;margin-top:20px;line-height:1.85;
+        border-top:1px solid var(--line);padding-top:12px}
+  .hint b{color:var(--silver);font-weight:600}
+  .hint code{color:var(--silver);font-size:11.5px}
+  .list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+  .li{display:flex;align-items:center;gap:8px;background:#171120;border:1px solid var(--line);
+      border-radius:9px;padding:7px 10px;font-size:12.5px}
+  .li .nm{flex:1;min-width:0;word-break:break-all;color:var(--silver)}
+  .li .sz{color:var(--dim);font-size:11.5px;white-space:nowrap}
+  .li button{font-size:11.5px;padding:3px 9px;border-radius:8px}
+  .li .x{color:#ff8098;border-color:#4a2a34}
+
+</style>
+</head>
+<body>
+  <h1>加密<span>封箱</span><em id="verTag">v2.0</em></h1>
+  <div class="sub">纯前端 · AES-GCM 256 · 批量封箱 · 口令不出本机 · 不联网 · 不上传</div>
+
+  <div class="tabs">
+    <button class="tab on" data-t="enc">加密封箱</button>
+    <button class="tab" data-t="dec">解密封箱</button>
+  </div>
+
+  <section id="enc">
+    <div class="drop" id="dropEnc">
+      <b>把文件拖进来，或者点这儿（可多选）</b>
+      <i>图片、动图、任意文件都收 · 选一批一起封 · 封出来是一个 .wepk</i>
+    </div>
+    <input id="fileEnc" type="file" multiple hidden>
+    <div class="list" id="encList"></div>
+    <div class="row">
+      <label>口令</label>
+      <input id="p1" type="password" autocomplete="new-password" placeholder="至少 6 位，越长越好">
+      <button class="mini" id="eye1">显示</button>
+    </div>
+    <div class="row">
+      <label>再来一遍</label>
+      <input id="p2" type="password" autocomplete="new-password" placeholder="防止打错">
+    </div>
+    <div class="row">
+      <button id="doEnc" class="primary" disabled>封箱</button>
+      <span class="meta" id="pickInfo">还没选文件</span>
+    </div>
+  </section>
+
+  <section id="dec" hidden>
+    <div class="drop" id="dropDec">
+      <b>把 .wepk 拖进来，或者点这儿</b>
+      <i>单份、批量都收 · 口令对了才开 · 差一个字都开不出来</i>
+    </div>
+    <input id="fileDec" type="file" hidden>
+    <div class="row">
+      <label>口令</label>
+      <input id="pd" type="password" autocomplete="current-password">
+      <button class="mini" id="eye2">显示</button>
+    </div>
+    <div class="row">
+      <button id="doDec" class="primary" disabled>开箱</button>
+      <span class="meta" id="pickInfo2">还没选文件</span>
+    </div>
+  </section>
+
+  <div id="status"></div>
+  <div class="bar" id="bar"><i></i></div>
+  <div class="row" id="outBar" style="display:none"></div>
+  <div id="out"></div>
+
+  <div class="hint">
+    <b>说明</b><br>
+    · 加密用浏览器自带的 <code>AES-GCM 256</code>；口令经 <code>PBKDF2-SHA256</code> 拉 20 万次出密钥，盐和 IV 每次随机。<br>
+    · 一次可以选任意多份，一起封进同一个 <code>.wepk</code>；对方输一次口令全部倒出来，能单存、能一次全存，也能打成 zip（不压缩，谁都能解）。<br>
+    · 封出来的文件：<code>BWPK</code> 标记 + 算法参数 + 份数 + 密文，谁打开都看不出里面是什么。<br>
+    · <b>口令丢了就是真丢了</b>，没有找回、没有后门。<br>
+    · 发给别人走「文件」发送，别让聊天软件当图片处理——它一碰就不认识这玩意儿了。<br>
+    · 全程在你这台设备的浏览器里算，密文和口令都不离开本机。
+  </div>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var MAGIC = 'BWPK', VER1 = 1, VER2 = 2, CUR_VER = 2, ITER = 200000, SALT_LEN = 16, IV_LEN = 12;
+  var HEAD_MIN = 4 + 1 + 4 + SALT_LEN + IV_LEN;
+
+  var statusEl = $('status'), bar = $('bar'), barIn = bar.querySelector('i'), outEl = $('out');
+  var encFiles = [], curDec = null;
+
+  function say(m, err){
+    statusEl.textContent = m || '';
+    statusEl.className = err ? 'err' : '';
+  }
+  function prog(p){
+    if(p === null){ bar.classList.remove('on'); barIn.style.width = '0%'; return; }
+    bar.classList.add('on'); barIn.style.width = Math.max(0, Math.min(1, p)) * 100 + '%';
+  }
+  function enc8(s){ return new TextEncoder().encode(s); }
+  function dec8(b){ return new TextDecoder().decode(b); }
+
+  function download(blob, name){
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+  }
+
+  function card(title, lines){
+    var box = document.createElement('div'); box.className = 'card';
+    var n = document.createElement('div'); n.className = 'n'; n.textContent = title;
+    box.appendChild(n);
+    lines.forEach(function(t){
+      var d = document.createElement('div'); d.className = 'meta'; d.textContent = t;
+      box.appendChild(d);
+    });
+    outEl.appendChild(box);
+  }
+
+  /* 口令 → 密钥 */
+  function deriveKey(pass, salt, iter, usage){
+    return crypto.subtle.importKey('raw', enc8(pass), 'PBKDF2', false, ['deriveKey'])
+      .then(function(base){
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: salt, iterations: iter, hash: 'SHA-256' },
+          base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+      });
+  }
+
+  /* 明文清单：份数 + 每份(名字长度+名字+类型长度+类型+内容长度+内容) */
+  function buildBundle(items){
+    var parts = [], total = 2;
+    items.forEach(function(it){
+      var n = enc8(it.name || 'file.bin'), m = enc8(it.mime || 'application/octet-stream');
+      total += 2 + n.length + 2 + m.length + 4 + it.data.length;
+      parts.push({ n: n, m: m, d: it.data });
+    });
+    var out = new Uint8Array(total);
+    var dv = new DataView(out.buffer), p = 0;
+    dv.setUint16(p, parts.length, true); p += 2;
+    parts.forEach(function(o){
+      dv.setUint16(p, o.n.length, true); p += 2; out.set(o.n, p); p += o.n.length;
+      dv.setUint16(p, o.m.length, true); p += 2; out.set(o.m, p); p += o.m.length;
+      dv.setUint32(p, o.d.length, true); p += 4; out.set(o.d, p); p += o.d.length;
+    });
+    return out;
+  }
+
+  function parseBundle(b){
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), p = 0, list = [];
+    function u16(){ var v = dv.getUint16(p, true); p += 2; return v; }
+    function u32(){ var v = dv.getUint32(p, true); p += 4; return v; }
+    var n = u16();
+    for(var i = 0; i < n; i++){
+      var nl = u16(), name = dec8(b.subarray(p, p + nl)); p += nl;
+      var ml = u16(), mime = dec8(b.subarray(p, p + ml)); p += ml;
+      var dl = u32(), data = b.subarray(p, p + dl); p += dl;
+      list.push({ name: name, mime: mime, data: data });
+    }
+    return list;
+  }
+
+  /* 外壳：BWPK + 版本 + 迭代 + 盐 + IV + 份数 + 密文 */
+  function buildContainer(iter, salt, iv, count, ct){
+    var HEAD = 4 + 1 + 4 + SALT_LEN + IV_LEN + 2;
+    var out = new Uint8Array(HEAD + ct.byteLength);
+    var dv = new DataView(out.buffer);
+    out.set(enc8(MAGIC), 0);
+    out[4] = CUR_VER;
+    dv.setUint32(5, iter, true);
+    out.set(salt, 9);
+    out.set(iv, 9 + SALT_LEN);
+    dv.setUint16(9 + SALT_LEN + IV_LEN, count, true);
+    out.set(new Uint8Array(ct), HEAD);
+    return out;
+  }
+
+  function parseContainer(b){
+    if(!b || b.length < HEAD_MIN) throw new Error('这文件太短，不像封箱文件');
+    if(dec8(b.subarray(0,4)) !== MAGIC) throw new Error('没有 BWPK 标记，不是封箱文件');
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    var ver = b[4], iter = dv.getUint32(5, true);
+    var salt = b.subarray(9, 9 + SALT_LEN);
+    var iv = b.subarray(9 + SALT_LEN, 9 + SALT_LEN + IV_LEN);
+    var p = 9 + SALT_LEN + IV_LEN, count = 1, name = '', mime = '';
+    if(ver === VER2){
+      count = dv.getUint16(p, true); p += 2;
+    }else if(ver === VER1){
+      var nl = dv.getUint16(p, true); p += 2;
+      name = dec8(b.subarray(p, p + nl)); p += nl;
+      var ml = dv.getUint16(p, true); p += 2;
+      mime = dec8(b.subarray(p, p + ml)); p += ml;
+    }else{
+      throw new Error('版本不认识：' + ver);
+    }
+    return { ver: ver, iter: iter, salt: salt, iv: iv, count: count,
+             name: name, mime: mime, data: b.subarray(p) };
+  }
+
+/* ---------- 加密封箱 ---------- */
+  async function doEncrypt(){
+    if(!encFiles.length) return;
+    var p1 = $('p1').value, p2 = $('p2').value;
+    if(p1.length < 6){ say('口令至少 6 位。', true); return; }
+    if(p1 !== p2){ say('两遍口令不一样，再对一遍。', true); return; }
+    $('doEnc').disabled = true;
+    say('正在封箱…'); prog(0.05);
+    try{
+      var items = [], raw = 0;
+      for(var i = 0; i < encFiles.length; i++){
+        var bytes = new Uint8Array(await encFiles[i].arrayBuffer());
+        raw += bytes.length;
+        items.push({ name: encFiles[i].name, mime: encFiles[i].type || 'application/octet-stream', data: bytes });
+        prog(0.05 + 0.35 * (i + 1) / encFiles.length);
+      }
+      var bundle = buildBundle(items);
+      var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+      var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+      var key = await deriveKey(p1, salt, ITER, 'encrypt');
+      prog(0.55);
+      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, bundle);
+      prog(0.9);
+      var out = buildContainer(ITER, salt, iv, items.length, ct);
+      var blob = new Blob([out], { type: 'application/octet-stream' });
+      var saveName = items.length === 1
+        ? items[0].name.replace(/\.[^.]+$/, '') + '.wepk'
+        : ('box_' + stamp() + '.wepk');
+      download(blob, saveName);
+      prog(null);
+      say('封好了 —— ' + saveName + '，装了 ' + items.length + ' 份，' + (blob.size / 1024).toFixed(1) + ' KB。口令别忘，忘了就真没了。');
+      outEl.innerHTML = ''; $('outBar').style.display = 'none';
+      card('封箱完成', [
+        '份数：' + items.length + ' 份',
+        '原始合计：' + (raw / 1024).toFixed(1) + ' KB',
+        '输出：' + saveName + '（' + (blob.size / 1024).toFixed(1) + ' KB）',
+        '算法：AES-GCM-256 · PBKDF2 20 万次'
+      ]);
+    }catch(e){
+      prog(null);
+      say('封箱失败：' + (e && e.message ? e.message : e), true);
+    }
+    $('doEnc').disabled = !encFiles.length;
+  }
+
+  /* ---------- 解密封箱 ---------- */
+  async function doDecrypt(){
+    if(!curDec) return;
+    var pass = $('pd').value;
+    if(!pass){ say('口令呢。', true); return; }
+    $('doDec').disabled = true;
+    say('正在开箱…'); prog(0.05);
+    try{
+      var box = parseContainer(new Uint8Array(await curDec.arrayBuffer()));
+      prog(0.35);
+      var key = await deriveKey(pass, box.salt, box.iter, 'decrypt');
+      prog(0.7);
+      var pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.data));
+      prog(0.95);
+      var items = (box.ver === VER2) ? parseBundle(pt)
+        : [{ name: box.name || 'opened.bin', mime: box.mime || 'application/octet-stream', data: pt }];
+      prog(null);
+      say('开箱了 —— 里面 ' + items.length + ' 份，' + (pt.length / 1024).toFixed(1) + ' KB。');
+      renderOpen(items);
+    }catch(e){
+      prog(null);
+      var msg = (e && e.name === 'OperationError') ? '口令不对，或者文件被改过。'
+                                                   : ('开箱失败：' + (e && e.message ? e.message : e));
+      say(msg, true);
+      outEl.innerHTML = ''; $('outBar').style.display = 'none';
+    }
+    $('doDec').disabled = !curDec;
+  }
+
+/* ---------- 开箱结果：每份一行，可单存、可全存、可打包 ---------- */
+  function saveItem(it){
+    download(new Blob([it.data], { type: it.mime || 'application/octet-stream' }), it.name || 'file.bin');
+  }
+
+  function stamp(){
+    var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function renderOpen(items){
+    outEl.innerHTML = '';
+    var bar2 = $('outBar');
+    bar2.innerHTML = ''; bar2.style.display = '';
+
+    var all = document.createElement('button');
+    all.className = 'primary';
+    all.textContent = '全部保存（' + items.length + ' 份）';
+    all.addEventListener('click', function(){
+      items.forEach(function(it, i){ setTimeout(function(){ saveItem(it); }, i * 500); });
+    });
+    bar2.appendChild(all);
+
+    if(items.length > 1){
+      var z = document.createElement('button');
+      z.textContent = '打包成 ZIP';
+      z.addEventListener('click', function(){
+        download(new Blob([zipStore(items)], { type: 'application/zip' }), 'box_' + stamp() + '.zip');
+        say('打包好了 —— ' + items.length + ' 份，一个 zip，解压就是原样。');
+      });
+      bar2.appendChild(z);
+    }
+
+    var tip = document.createElement('span');
+    tip.className = 'meta';
+    tip.textContent = items.length > 1 ? '份数多就用 zip，手机不会反复弹下载确认。' : '';
+    bar2.appendChild(tip);
+
+    items.forEach(function(it){
+      var row = document.createElement('div'); row.className = 'li';
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
+      var sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = (it.data.length / 1024).toFixed(1) + ' KB';
+      var b = document.createElement('button'); b.textContent = '保存';
+      b.addEventListener('click', function(){ saveItem(it); });
+      row.appendChild(nm); row.appendChild(sz); row.appendChild(b);
+      outEl.appendChild(row);
+    });
+  }
+
+  /* ---------- ZIP（只做 store，不压缩：一次给全，谁都能解） ---------- */
+  var CRCT = (function(){
+    var t = new Int32Array(256);
+    for(var n = 0; n < 256; n++){
+      var c = n;
+      for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c;
+    }
+    return t;
+  })();
+
+  function crc32(b){
+    var c = -1;
+    for(var i = 0; i < b.length; i++) c = (c >>> 8) ^ CRCT[(c ^ b[i]) & 255];
+    return (c ^ -1) >>> 0;
+  }
+
+  function zipStore(items){
+    var te = new TextEncoder(), chunks = [], cd = [], offset = 0;
+    var now = new Date();
+    var dTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() / 2 | 0)) & 0xFFFF;
+    var dDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+
+    items.forEach(function(it){
+      var nm = te.encode(it.name || 'file.bin');
+      var data = it.data, crc = crc32(data);
+      var lh = new Uint8Array(30 + nm.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true);
+      dv.setUint16(6, 0x0800, true);
+      dv.setUint16(8, 0, true);
+      dv.setUint16(10, dTime, true);
+      dv.setUint16(12, dDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, data.length, true);
+      dv.setUint32(22, data.length, true);
+      dv.setUint16(26, nm.length, true);
+      lh.set(nm, 30);
+      chunks.push(lh, data);
+
+      var ch = new Uint8Array(46 + nm.length), dv2 = new DataView(ch.buffer);
+      dv2.setUint32(0, 0x02014b50, true);
+      dv2.setUint16(4, 20, true);
+      dv2.setUint16(6, 20, true);
+      dv2.setUint16(8, 0x0800, true);
+      dv2.setUint16(10, 0, true);
+      dv2.setUint16(12, dTime, true);
+      dv2.setUint16(14, dDate, true);
+      dv2.setUint32(16, crc, true);
+      dv2.setUint32(20, data.length, true);
+      dv2.setUint32(24, data.length, true);
+      dv2.setUint16(28, nm.length, true);
+      dv2.setUint32(42, offset, true);
+      ch.set(nm, 46);
+      cd.push(ch);
+      offset += lh.length + data.length;
+    });
+
+    var cdSize = cd.reduce(function(s, a){ return s + a.length; }, 0);
+    var eo = new Uint8Array(22), dve = new DataView(eo.buffer);
+    dve.setUint32(0, 0x06054b50, true);
+    dve.setUint16(8, items.length, true);
+    dve.setUint16(10, items.length, true);
+    dve.setUint32(12, cdSize, true);
+    dve.setUint32(16, offset, true);
+
+    var all = chunks.concat(cd, [eo]);
+    var total = all.reduce(function(s, a){ return s + a.length; }, 0);
+    var out = new Uint8Array(total), p = 0;
+    all.forEach(function(a){ out.set(a, p); p += a.length; });
+    return out;
+  }
+
+/* ---------- 选文件 ---------- */
+  function wireDrop(dropEl, inputEl, cb){
+    dropEl.addEventListener('click', function(){ inputEl.click(); });
+    inputEl.addEventListener('change', function(e){
+      var fs = Array.prototype.slice.call(e.target.files || []);
+      inputEl.value = '';
+      if(fs.length) cb(fs);
+    });
+    ['dragenter','dragover'].forEach(function(t){
+      dropEl.addEventListener(t, function(e){ e.preventDefault(); dropEl.classList.add('hot'); });
+    });
+    ['dragleave','drop'].forEach(function(t){
+      dropEl.addEventListener(t, function(e){ e.preventDefault(); dropEl.classList.remove('hot'); });
+    });
+    dropEl.addEventListener('drop', function(e){
+      var fs = e.dataTransfer ? Array.prototype.slice.call(e.dataTransfer.files || []) : [];
+      if(fs.length) cb(fs);
+    });
+  }
+
+  function renderEncList(){
+    var box = $('encList');
+    box.innerHTML = '';
+    encFiles.forEach(function(f, idx){
+      var row = document.createElement('div'); row.className = 'li';
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = f.name;
+      var sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = (f.size / 1024).toFixed(1) + ' KB';
+      var x = document.createElement('button'); x.className = 'x'; x.textContent = '去掉';
+      x.addEventListener('click', function(){ encFiles.splice(idx, 1); renderEncList(); });
+      row.appendChild(nm); row.appendChild(sz); row.appendChild(x);
+      box.appendChild(row);
+    });
+    var sum = encFiles.reduce(function(s, f){ return s + f.size; }, 0);
+    $('pickInfo').textContent = encFiles.length
+      ? ('已选 ' + encFiles.length + ' 份 · 合计 ' + (sum / 1024).toFixed(1) + ' KB')
+      : '还没选文件';
+    $('doEnc').disabled = !encFiles.length;
+  }
+
+  wireDrop($('dropEnc'), $('fileEnc'), function(fs){
+    encFiles = encFiles.concat(fs);
+    renderEncList();
+    say('');
   });
 
-  var h = (location.hash || '').replace('#','');
-  show(h === 'cipher' ? 'cipher' : 'frame');
+  wireDrop($('dropDec'), $('fileDec'), function(fs){
+    curDec = fs[0];
+    $('pickInfo2').textContent = curDec.name + ' · ' + (curDec.size / 1024).toFixed(1) + ' KB'
+      + (fs.length > 1 ? '（只开后一个）' : '');
+    $('doDec').disabled = false;
+    say('');
+  });
+
+  /* ---------- 标签 ---------- */
+  var tabs = document.querySelectorAll('.tab');
+  Array.prototype.forEach.call(tabs, function(t){
+    t.addEventListener('click', function(){
+      Array.prototype.forEach.call(tabs, function(x){ x.classList.remove('on'); });
+      t.classList.add('on');
+      var enc = t.getAttribute('data-t') === 'enc';
+      $('enc').hidden = !enc;
+      $('dec').hidden = enc;
+      say('');
+    });
+  });
+
+  function wireEye(btn, input){
+    btn.addEventListener('click', function(){
+      var on = input.type === 'password';
+      input.type = on ? 'text' : 'password';
+      btn.textContent = on ? '隐藏' : '显示';
+    });
+  }
+  wireEye($('eye1'), $('p1'));
+  wireEye($('eye2'), $('pd'));
+
+  $('doEnc').addEventListener('click', doEncrypt);
+  $('doDec').addEventListener('click', doDecrypt);
+
+  /* ---------- 自检 ?selftest=1 ---------- */
+  async function selftest(){
+    try{
+      var a = crypto.getRandomValues(new Uint8Array(1024));
+      var b = crypto.getRandomValues(new Uint8Array(300));
+      var src = [{ name: '甲.bin', mime: 'application/octet-stream', data: a },
+                 { name: '乙 图.png', mime: 'image/png', data: b }];
+      var flat = buildBundle(src);
+      var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+      var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+      var k1 = await deriveKey('selftest-1234', salt, 10000, 'encrypt');
+      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k1, flat);
+      var bytes = buildContainer(10000, salt, iv, src.length, ct);
+      var box = parseContainer(bytes);
+      var k2 = await deriveKey('selftest-1234', box.salt, box.iter, 'decrypt');
+      var pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k2, box.data));
+      var back = parseBundle(pt);
+      var zs = zipStore(back);
+      var ok = back.length === 2 && box.count === 2 &&
+               back[0].name === '甲.bin' && back[1].name === '乙 图.png' &&
+               back[0].data.length === 1024 && back[1].data.length === 300 &&
+               back[0].data[0] === a[0] && back[1].data[299] === b[299];
+      var rejected = false;
+      try{
+        var k3 = await deriveKey('selftest-1235', box.salt, box.iter, 'decrypt');
+        await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k3, box.data);
+      }catch(e){ rejected = true; }
+      say('自检：批量' + (ok ? '往返一致' : '不一致') + ' · 份数 ' + back.length +
+          ' · 错口令' + (rejected ? '被拒' : '居然通过') +
+          ' · 容器 ' + bytes.length + ' 字节 · zip ' + zs.length + ' 字节 · 首名 ' + back[0].name);
+    }catch(e){
+      say('自检失败：' + (e && e.message ? e.message : e), true);
+    }
+  }
+
+  try{
+    if(new URLSearchParams(location.search).get('selftest')) selftest();
+  }catch(e){}
+})();
+</script>
+</body>
+</html>
+
+</template>
+<script>
+(function(){
+  "use strict";
+  var btns = document.querySelectorAll(".tb");
+  var panes = { frame: document.getElementById("f-frame"), cipher: document.getElementById("f-cipher") };
+  var done = {};
+  function boot(p){
+    if(done[p]) return;
+    var t = document.getElementById("t-" + p);
+    if(!t) return;
+    done[p] = true;
+    panes[p].srcdoc = t.innerHTML;
+  }
+  function show(p){
+    if(!panes[p]) p = "frame";
+    Array.prototype.forEach.call(btns, function(b){ b.classList.toggle("on", b.getAttribute("data-p") === p); });
+    Object.keys(panes).forEach(function(k){ panes[k].hidden = (k !== p); });
+    boot(p);
+    try{ history.replaceState(null, "", "#" + p); }catch(e){}
+  }
+  Array.prototype.forEach.call(btns, function(b){
+    b.addEventListener("click", function(){ show(b.getAttribute("data-p")); });
+  });
+  var h = (location.hash || "").replace("#","");
+  show(h === "cipher" ? "cipher" : "frame");
 })();
 </script>
 </body>
