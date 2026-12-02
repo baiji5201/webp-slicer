@@ -49,6 +49,23 @@
              font-size:11px;padding:2px 6px;border-radius:0 0 8px 0}
   .cell .dl{position:absolute;right:6px;bottom:6px;background:#000b;border:1px solid #4a3a56;
             border-radius:8px;padding:3px 8px;font-size:11px;cursor:pointer}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:24px}
+  .panel h2{font-size:15px;margin:0 0 4px;font-weight:600}
+  .panel h2 span{color:var(--red2)}
+  .panel .tip{color:var(--dim);font-size:12px;margin-bottom:10px}
+  .seq{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+  .seq .s{flex:0 0 auto;width:76px;text-align:center}
+  .seq .s img{display:block;width:76px;height:76px;object-fit:contain;border:1px solid var(--line);border-radius:8px;
+    background:#0d0a10;background-image:repeating-conic-gradient(#221a28 0% 25%,#191320 0% 50%);background-size:16px 16px}
+  .seq .s input{width:100%;font:inherit;font-size:11px;text-align:center;background:#0d0a10;color:var(--ink);
+    border:1px solid var(--line);border-radius:6px;padding:2px;margin-top:4px}
+  .seq .s .x{font-size:11px;color:#a4536a;cursor:pointer;margin-top:3px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:9px 0}
+  .row label{font-size:12.5px;color:var(--dim)}
+  .row input[type=number]{width:78px;font:inherit;font-size:13px;background:#0d0a10;color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .row input[type=range]{flex:1;min-width:130px;accent-color:var(--red2)}
+  .row .val{font-size:12px;color:var(--silver);min-width:36px}
   .hint{color:var(--dim);font-size:12px;margin-top:18px;line-height:1.8;
         border-top:1px solid var(--line);padding-top:12px}
   .hint b{color:var(--silver);font-weight:600}
@@ -74,6 +91,35 @@
   <div id="status"></div>
   <div class="bar" id="bar"><i></i></div>
   <div id="out"></div>
+
+  <div class="panel">
+    <h2>合成 <span>WebP</span></h2>
+    <div class="tip">把帧按顺序缝回一张动图 · 每帧延时、循环次数、质量都能调 · 全程本地，不上传</div>
+    <div class="seq" id="seq"></div>
+    <div class="row">
+      <button id="addImg">加图片</button>
+      <button id="seqClear" disabled>清空序列</button>
+      <span class="meta" id="seqInfo">序列是空的</span>
+    </div>
+    <div class="row">
+      <label>默认延时</label>
+      <input type="number" id="durAll" value="100" min="0" max="65535" step="10">
+      <label>ms</label>
+      <label>循环</label>
+      <input type="number" id="loopN" value="0" min="0" max="65535">
+      <label>（0 = 无限）</label>
+    </div>
+    <div class="row">
+      <label>质量</label>
+      <input type="range" id="q" min="0.3" max="1" step="0.02" value="0.92">
+      <span class="val" id="qv">0.92</span>
+    </div>
+    <div class="row">
+      <button id="mk" class="primary" disabled>合成动图 WebP</button>
+      <button id="mkStill" disabled>导出静态 WebP（首帧）</button>
+    </div>
+  </div>
+  <input id="imgIn" type="file" accept="image/*" multiple hidden>
 
   <div class="hint">
     <b>说明</b><br>
@@ -145,8 +191,8 @@
           x: u24(dv, d) * 2, y: u24(dv, d+3) * 2,
           w: u24(dv, d+6) + 1, h: u24(dv, d+9) + 1,
           dur: u24(dv, d+12),
-          dispose: (fl & 1) ? 1 : 0,
-          blend: (fl & 2) ? 1 : 0,
+          dispose: (fl & 2) ? 1 : 0,   /* bit1：这一帧用完后清背景 */
+          blend: (fl & 1) ? 1 : 0,     /* bit0：1 = 不混合，直接盖 */
           subs: subs
         });
       }
@@ -225,6 +271,14 @@
     if(results.length){
       say('拆完了 —— ' + results.length + ' 个文件，共 ' + totalFrames + ' 帧。');
       btnZip.disabled = false; btnClear.disabled = false;
+      if(new URLSearchParams(location.search).get('auto')){
+        var all = [];
+        results.forEach(function(r){
+          r.frames.forEach(function(f){ all.push({ blob: f.blob, dur: (f.dur === null ? undefined : f.dur) }); });
+        });
+        await addSeq(all);
+        doMake(false);
+      }
     }
   }
 
@@ -293,6 +347,15 @@
     var meta = document.createElement('div'); meta.className = 'meta';
     meta.textContent = item.w + '×' + item.h + ' · ' + item.frames.length + ' 帧 · ' + (item.anim ? '动画' : '静态');
     head.appendChild(n); head.appendChild(meta);
+    var send = document.createElement('button');
+    send.textContent = '送进合成';
+    send.style.cssText = 'font-size:12px;padding:4px 10px;margin-left:auto';
+    send.addEventListener('click', function(){
+      addSeq(item.frames.map(function(f){
+        return { blob: f.blob, dur: (f.dur === null ? undefined : f.dur) };
+      }));
+    });
+    head.appendChild(send);
 
     var grid = document.createElement('div'); grid.className = 'grid';
     item.frames.forEach(function(f, i){
@@ -391,6 +454,212 @@
       say('打包失败：' + (e && e.message ? e.message : e), true);
     }
   }
+
+  /* ================= 合成 WebP ================= */
+  var seq = [];
+  var seqEl=$('seq'), seqInfo=$('seqInfo'), btnAddImg=$('addImg'), imgIn=$('imgIn'),
+      btnSeqClear=$('seqClear'), durAll=$('durAll'), loopN=$('loopN'),
+      qIn=$('q'), qv=$('qv'), btnMk=$('mk'), btnMkStill=$('mkStill');
+
+  function setU24(a, o, v){ a[o]=v&255; a[o+1]=(v>>8)&255; a[o+2]=(v>>16)&255; }
+
+  /* 把编码出来的静态 webp 拆回块，供重新封装 */
+  function splitChunks(bytes){
+    if(bytes.length < 16 || tag(bytes,0) !== 'RIFF' || tag(bytes,8) !== 'WEBP')
+      throw new Error('编码结果不是 webp');
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var pos = 12, out = [];
+    while(pos + 8 <= bytes.length){
+      var t = tag(bytes, pos), sz = dv.getUint32(pos+4, true);
+      out.push({ type: t, data: bytes.subarray(pos+8, pos+8+sz) });
+      var next = pos + 8 + sz + (sz & 1);
+      if(next <= pos) break;
+      pos = next;
+    }
+    return out;
+  }
+
+  /* 封装成动画 webp：VP8X + ANIM + 若干 ANMF */
+  function buildAnim(frames, W, H, loop){
+    var parts = [];
+    var hasAlpha = frames.some(function(f){
+      return f.subs.some(function(s){ return s.type === 'ALPH'; });
+    });
+    var v = new Uint8Array(10);
+    v[0] = 0x02 | (hasAlpha ? 0x10 : 0);   /* bit1 动画、bit4 alpha */
+    setU24(v, 4, W-1); setU24(v, 7, H-1);
+    parts.push(makeChunk('VP8X', v));
+
+    var an = new Uint8Array(6);
+    an[4] = loop & 255; an[5] = (loop >> 8) & 255;
+    parts.push(makeChunk('ANIM', an));
+
+    frames.forEach(function(f){
+      var head = new Uint8Array(16);
+      setU24(head, 0, 0);      /* 帧左上角 x，字段里写的是 x/2 */
+      setU24(head, 3, 0);      /* y/2 */
+      setU24(head, 6, W-1);
+      setU24(head, 9, H-1);
+      setU24(head, 12, f.dur);
+      head[15] = 0x03;         /* bit0 不混合、bit1 用后清背景 */
+      var body = [head];
+      ['ALPH','VP8 ','VP8L'].forEach(function(t){
+        f.subs.forEach(function(s){ if(s.type === t) body.push(makeChunk(t, s.data)); });
+      });
+      var sz = 0; body.forEach(function(b){ sz += b.length; });
+      var joined = new Uint8Array(sz), off = 0;
+      body.forEach(function(b){ joined.set(b, off); off += b.length; });
+      parts.push(makeChunk('ANMF', joined));
+    });
+
+    return riff(parts);
+  }
+
+  function buildStill(f, W, H){
+    var parts = [];
+    var hasAlpha = f.subs.some(function(s){ return s.type === 'ALPH'; });
+    var v = new Uint8Array(10);
+    v[0] = hasAlpha ? 0x10 : 0;
+    setU24(v, 4, W-1); setU24(v, 7, H-1);
+    parts.push(makeChunk('VP8X', v));
+    ['ALPH','VP8 ','VP8L'].forEach(function(t){
+      f.subs.forEach(function(s){ if(s.type === t) parts.push(makeChunk(t, s.data)); });
+    });
+    return riff(parts);
+  }
+
+  function riff(parts){
+    var total = 4;
+    parts.forEach(function(p){ total += p.length; });
+    var out = new Uint8Array(8 + total);
+    out[0]=82; out[1]=73; out[2]=70; out[3]=70;      /* RIFF */
+    new DataView(out.buffer).setUint32(4, total, true);
+    out[8]=87; out[9]=69; out[10]=66; out[11]=80;   /* WEBP */
+    var o = 12;
+    parts.forEach(function(p){ out.set(p, o); o += p.length; });
+    return out;
+  }
+
+  /* ---------- 序列 ---------- */
+  function renderSeq(){
+    seqEl.innerHTML = '';
+    seq.forEach(function(s, i){
+      var box = document.createElement('div'); box.className = 's';
+      var im = document.createElement('img'); im.src = s.url; im.alt = '';
+      var inp = document.createElement('input');
+      inp.type = 'number'; inp.min = 0; inp.max = 65535; inp.step = 10;
+      inp.value = s.dur === null ? (parseInt(durAll.value,10) || 100) : s.dur;
+      inp.title = '这一帧的延时（毫秒）';
+      inp.addEventListener('input', function(){
+        s.dur = Math.max(0, Math.min(65535, parseInt(inp.value,10) || 0));
+      });
+      var x = document.createElement('div'); x.className = 'x'; x.textContent = '移除';
+      x.addEventListener('click', function(){
+        URL.revokeObjectURL(s.url); seq.splice(i,1); renderSeq();
+      });
+      box.appendChild(im); box.appendChild(inp); box.appendChild(x);
+      seqEl.appendChild(box);
+    });
+    var on = seq.length > 0;
+    btnMk.disabled = !on; btnMkStill.disabled = !on; btnSeqClear.disabled = !on;
+    seqInfo.textContent = on ? ('序列 ' + seq.length + ' 帧') : '序列是空的';
+  }
+
+  async function addSeq(list){
+    for(var i=0;i<list.length;i++){
+      try{
+        var bmp = await createImageBitmap(list[i].blob);
+        var w = bmp.width, h = bmp.height;
+        if(bmp.close) bmp.close();
+        seq.push({
+          url: URL.createObjectURL(list[i].blob), blob: list[i].blob,
+          w: w, h: h, dur: (list[i].dur === undefined ? null : list[i].dur)
+        });
+      }catch(e){ /* 坏图跳过 */ }
+    }
+    renderSeq();
+  }
+
+  function toWebpBlob(cv, quality){
+    return new Promise(function(res, rej){
+      cv.toBlob(function(b){ b ? res(b) : rej(new Error('webp 导出失败')); }, 'image/webp', quality);
+    });
+  }
+
+  async function doMake(onlyFirst){
+    if(!seq.length) return;
+    btnMk.disabled = true; btnMkStill.disabled = true;
+    say('正在合成…'); prog(0.02);
+    try{
+      var W = 0, H = 0;
+      seq.forEach(function(s){ W = Math.max(W, s.w); H = Math.max(H, s.h); });
+      var quality = parseFloat(qIn.value) || 0.92;
+      var loop = Math.max(0, Math.min(65535, parseInt(loopN.value,10) || 0));
+      var dflt = Math.max(0, Math.min(65535, parseInt(durAll.value,10) || 0));
+      var list = onlyFirst ? [seq[0]] : seq;
+      var frames = [];
+
+      for(var i=0;i<list.length;i++){
+        var s = list[i];
+        prog((i+1) / (list.length + 1));
+        var bmp = await createImageBitmap(s.blob);
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var cx = cv.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        var sc = Math.min(W / s.w, H / s.h);
+        var dw = Math.max(1, Math.round(s.w * sc)), dh = Math.max(1, Math.round(s.h * sc));
+        cx.drawImage(bmp, Math.round((W-dw)/2), Math.round((H-dh)/2), dw, dh);
+        if(bmp.close) bmp.close();
+        var bytes = new Uint8Array(await (await toWebpBlob(cv, quality)).arrayBuffer());
+        var subs = splitChunks(bytes).filter(function(c){
+          return c.type === 'ALPH' || c.type === 'VP8 ' || c.type === 'VP8L';
+        });
+        if(!subs.length) throw new Error('第 ' + (i+1) + ' 帧没编出图像数据');
+        frames.push({ subs: subs, dur: (s.dur === null ? dflt : s.dur) });
+        if(i % 4 === 3) await new Promise(function(r2){ setTimeout(r2, 0); });
+      }
+
+      prog(0.95);
+      var out, name;
+      if(onlyFirst){
+        out = buildStill(frames[0], W, H);
+        name = 'still_' + Date.now() + '.webp';
+      }else{
+        out = buildAnim(frames, W, H, loop);
+        name = 'anim_' + Date.now() + '.webp';
+      }
+      var blob = new Blob([out], { type: 'image/webp' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+      prog(null);
+      say('合成好了 —— ' + frames.length + ' 帧，' + W + '×' + H + '，' + (out.length/1024).toFixed(1) + ' KB。');
+    }catch(e){
+      prog(null);
+      say('合成失败：' + (e && e.message ? e.message : e), true);
+    }
+    btnMk.disabled = !seq.length; btnMkStill.disabled = !seq.length;
+  }
+
+  btnAddImg.addEventListener('click', function(){ imgIn.click(); });
+  imgIn.addEventListener('change', function(e){
+    var fs = Array.prototype.slice.call(e.target.files || []);
+    imgIn.value = '';
+    if(!fs.length) return;
+    addSeq(fs.map(function(f){ return { blob: f }; })).then(function(){
+      say('已加入 ' + fs.length + ' 张图。');
+    });
+  });
+  btnSeqClear.addEventListener('click', function(){
+    seq.forEach(function(s){ URL.revokeObjectURL(s.url); });
+    seq = []; renderSeq();
+  });
+  qIn.addEventListener('input', function(){ qv.textContent = parseFloat(qIn.value).toFixed(2); });
+  durAll.addEventListener('change', function(){ renderSeq(); });
+  btnMk.addEventListener('click', function(){ doMake(false); });
+  btnMkStill.addEventListener('click', function(){ doMake(true); });
 
   /* ================= 事件 ================= */
   btnPick.addEventListener('click', function(){ fileInput.click(); });
