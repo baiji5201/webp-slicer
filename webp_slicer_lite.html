@@ -72,7 +72,7 @@
 </style>
 </head>
 <body>
-  <h1>WebP <span>拆帧台</span><em style="font-style:normal;font-size:11px;color:#9a8fa8;border:1px solid #33283c;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:3px">v1.1</em></h1>
+  <h1>WebP <span>拆帧台</span><em style="font-style:normal;font-size:11px;color:#9a8fa8;border:1px solid #33283c;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:3px">v1.2</em></h1>
   <div class="sub">纯前端 · 拆帧 + 合成 · 不联网 · 不上传</div>
   <div class="cap">解码方式：JS 拆块 + 原生图片解码（任何环境可用）</div>
 
@@ -117,6 +117,12 @@
     <div class="row">
       <button id="mk" class="primary" disabled>合成动图 WebP</button>
       <button id="mkStill" disabled>导出静态 WebP（首帧）</button>
+    </div>
+    <div class="row">
+      <button id="mkGif" disabled>导出 GIF（微信 / QQ 用）</button>
+      <label>最长边</label>
+      <input type="number" id="gifSide" value="480" min="0" max="4096" step="16">
+      <label>px（0 = 原尺寸）</label>
     </div>
   </div>
   <input id="imgIn" type="file" accept="image/*" multiple hidden>
@@ -277,7 +283,8 @@
           r.frames.forEach(function(f){ all.push({ blob: f.blob, dur: (f.dur === null ? undefined : f.dur) }); });
         });
         await addSeq(all);
-        doMake(false);
+        if(new URLSearchParams(location.search).get('auto') === 'gif') doMakeGif();
+        else doMake(false);
       }
     }
   }
@@ -459,7 +466,8 @@
   var seq = [];
   var seqEl=$('seq'), seqInfo=$('seqInfo'), btnAddImg=$('addImg'), imgIn=$('imgIn'),
       btnSeqClear=$('seqClear'), durAll=$('durAll'), loopN=$('loopN'),
-      qIn=$('q'), qv=$('qv'), btnMk=$('mk'), btnMkStill=$('mkStill');
+      qIn=$('q'), qv=$('qv'), btnMk=$('mk'), btnMkStill=$('mkStill'),
+      btnGif=$('mkGif'), gifSide=$('gifSide');
 
   function setU24(a, o, v){ a[o]=v&255; a[o+1]=(v>>8)&255; a[o+2]=(v>>16)&255; }
 
@@ -540,6 +548,151 @@
     return out;
   }
 
+  /* ---------- GIF 编码（自带 LZW，不靠外部库） ---------- */
+  var GIF_TRANS = 255;
+
+  function gifPalette(){
+    var pal = new Uint8Array(768);
+    for(var r=0;r<6;r++) for(var g=0;g<6;g++) for(var b=0;b<6;b++){
+      var i = (r*36 + g*6 + b) * 3;
+      pal[i] = Math.round(r*255/5);
+      pal[i+1] = Math.round(g*255/5);
+      pal[i+2] = Math.round(b*255/5);
+    }
+    for(var k=0;k<39;k++){
+      var v = Math.round(k*255/38), j = (216 + k) * 3;
+      pal[j] = pal[j+1] = pal[j+2] = v;
+    }
+    return pal;
+  }
+
+  function gifQuantize(d, n){
+    var idx = new Uint8Array(n);
+    for(var i=0,p=0;i<n;i++,p+=4){
+      if(d[p+3] < 128){ idx[i] = GIF_TRANS; continue; }
+      var ri = Math.round(d[p]*5/255), gi = Math.round(d[p+1]*5/255), bi = Math.round(d[p+2]*5/255);
+      idx[i] = ri*36 + gi*6 + bi;
+    }
+    return idx;
+  }
+
+  function gifLZW(minSize, px){
+    var clear = 1 << minSize, eoi = clear + 1;
+    var codeSize = minSize + 1, next = eoi + 1;
+    var dict = new Map(), bytes = [], acc = 0, accBits = 0;
+    function emit(code){
+      acc |= code << accBits;
+      accBits += codeSize;
+      while(accBits >= 8){ bytes.push(acc & 255); acc >>= 8; accBits -= 8; }
+    }
+    emit(clear);
+    var cur = px[0] & 255;
+    for(var i=1;i<px.length;i++){
+      var k = px[i] & 255, key = (cur << 8) | k, v = dict.get(key);
+      if(v !== undefined){ cur = v; continue; }
+      emit(cur);
+      if(next === 4096){
+        emit(clear); dict.clear(); next = eoi + 1; codeSize = minSize + 1;
+      }else{
+        if(next >= (1 << codeSize) && codeSize < 12) codeSize++;
+        dict.set(key, next++);
+      }
+      cur = k;
+    }
+    emit(cur); emit(eoi);
+    if(accBits > 0) bytes.push(acc & 255);
+    return bytes;
+  }
+
+  function gifBlob(frames, W, H, loop){
+    var out = [];
+    function b(v){ out.push(v & 255); }
+    function str(s){ for(var i=0;i<s.length;i++) out.push(s.charCodeAt(i)); }
+    function u16(v){ out.push(v & 255, (v >> 8) & 255); }
+
+    str('GIF89a');
+    u16(W); u16(H);
+    b(0xF7);                       /* 带全局色表 · 256 色 */
+    b(0); b(0);                    /* 背景索引 · 像素比 */
+    var pal = gifPalette();
+    for(var i=0;i<768;i++) out.push(pal[i]);
+
+    b(0x21); b(0xFF); b(0x0B); str('NETSCAPE2.0');
+    b(0x03); b(0x01); u16(loop & 0xFFFF); b(0x00);
+
+    frames.forEach(function(f){
+      b(0x21); b(0xF9); b(0x04);
+      b(0x0B);                     /* disposal=2 · 透明索引启用 */
+      u16(f.delay);                /* 延时，单位 1/100 秒 */
+      b(GIF_TRANS); b(0x00);
+
+      b(0x2C);
+      u16(0); u16(0); u16(W); u16(H);
+      b(0x00);                     /* 不带局部色表、不交错 */
+
+      b(8);
+      var data = gifLZW(8, f.idx), p = 0;
+      while(p < data.length){
+        var n = Math.min(255, data.length - p);
+        b(n);
+        for(var j=0;j<n;j++) out.push(data[p+j]);
+        p += n;
+      }
+      b(0x00);
+    });
+    b(0x3B);
+
+    return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+  }
+
+  async function doMakeGif(){
+    if(!seq.length) return;
+    btnGif.disabled = true;
+    say('正在编 GIF…'); prog(0.02);
+    try{
+      var W0 = 0, H0 = 0;
+      seq.forEach(function(s){ W0 = Math.max(W0, s.w); H0 = Math.max(H0, s.h); });
+      var cap = parseInt(gifSide.value, 10) || 0;
+      var sc = (cap > 0 && Math.max(W0, H0) > cap) ? cap / Math.max(W0, H0) : 1;
+      var W = Math.max(1, Math.round(W0*sc)), H = Math.max(1, Math.round(H0*sc));
+      var loop = Math.max(0, Math.min(65535, parseInt(loopN.value, 10) || 0));
+      var dflt = Math.max(0, Math.min(65535, parseInt(durAll.value, 10) || 0));
+      var frames = [];
+
+      for(var i=0;i<seq.length;i++){
+        var s = seq[i];
+        prog((i+1) / (seq.length + 1));
+        var bmp = await createImageBitmap(s.blob);
+        var cv = document.createElement('canvas');
+        cv.width = W; cv.height = H;
+        var cx = cv.getContext('2d');
+        cx.imageSmoothingQuality = 'high';
+        var k = Math.min(W / s.w, H / s.h);
+        var dw = Math.max(1, Math.round(s.w*k)), dh = Math.max(1, Math.round(s.h*k));
+        cx.drawImage(bmp, Math.round((W-dw)/2), Math.round((H-dh)/2), dw, dh);
+        if(bmp.close) bmp.close();
+        var d = cx.getImageData(0, 0, W, H).data;
+        var dur = (s.dur === null ? dflt : s.dur);
+        frames.push({ idx: gifQuantize(d, W*H), delay: Math.max(2, Math.round(dur/10)) });
+        await new Promise(function(r2){ setTimeout(r2, 0); });
+      }
+
+      prog(0.95);
+      var blob = gifBlob(frames, W, H, loop);
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'anim_' + Date.now() + '.gif';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
+      prog(null);
+      say('GIF 好了 —— ' + frames.length + ' 帧，' + W + '×' + H + '，' + (blob.size/1024).toFixed(1) + ' KB。');
+    }catch(e){
+      prog(null);
+      say('GIF 失败：' + (e && e.message ? e.message : e), true);
+    }
+    btnGif.disabled = !seq.length;
+  }
+
   /* ---------- 序列 ---------- */
   function renderSeq(){
     seqEl.innerHTML = '';
@@ -562,6 +715,7 @@
     });
     var on = seq.length > 0;
     btnMk.disabled = !on; btnMkStill.disabled = !on; btnSeqClear.disabled = !on;
+    btnGif.disabled = !on;
     seqInfo.textContent = on ? ('序列 ' + seq.length + ' 帧') : '序列是空的';
   }
 
@@ -641,6 +795,7 @@
       say('合成失败：' + (e && e.message ? e.message : e), true);
     }
     btnMk.disabled = !seq.length; btnMkStill.disabled = !seq.length;
+    btnGif.disabled = !seq.length;
   }
 
   btnAddImg.addEventListener('click', function(){ imgIn.click(); });
@@ -660,6 +815,7 @@
   durAll.addEventListener('change', function(){ renderSeq(); });
   btnMk.addEventListener('click', function(){ doMake(false); });
   btnMkStill.addEventListener('click', function(){ doMake(true); });
+  btnGif.addEventListener('click', function(){ doMakeGif(); });
 
   /* ================= 事件 ================= */
   btnPick.addEventListener('click', function(){ fileInput.click(); });
