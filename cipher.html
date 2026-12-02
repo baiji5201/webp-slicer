@@ -46,11 +46,19 @@
         border-top:1px solid var(--line);padding-top:12px}
   .hint b{color:var(--silver);font-weight:600}
   .hint code{color:var(--silver);font-size:11.5px}
+  .list{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+  .li{display:flex;align-items:center;gap:8px;background:#171120;border:1px solid var(--line);
+      border-radius:9px;padding:7px 10px;font-size:12.5px}
+  .li .nm{flex:1;min-width:0;word-break:break-all;color:var(--silver)}
+  .li .sz{color:var(--dim);font-size:11.5px;white-space:nowrap}
+  .li button{font-size:11.5px;padding:3px 9px;border-radius:8px}
+  .li .x{color:#ff8098;border-color:#4a2a34}
+
 </style>
 </head>
 <body>
-  <h1>加密<span>封箱</span><em>v1.0</em></h1>
-  <div class="sub">纯前端 · AES-GCM 256 · 口令不出本机 · 不联网 · 不上传</div>
+  <h1>加密<span>封箱</span><em id="verTag">v2.0</em></h1>
+  <div class="sub">纯前端 · AES-GCM 256 · 批量封箱 · 口令不出本机 · 不联网 · 不上传</div>
 
   <div class="tabs">
     <button class="tab on" data-t="enc">加密封箱</button>
@@ -59,10 +67,11 @@
 
   <section id="enc">
     <div class="drop" id="dropEnc">
-      <b>把文件拖进来，或者点这儿</b>
-      <i>图片、动图、任意文件都收 · 封出来是一个 .wepk</i>
+      <b>把文件拖进来，或者点这儿（可多选）</b>
+      <i>图片、动图、任意文件都收 · 选一批一起封 · 封出来是一个 .wepk</i>
     </div>
-    <input id="fileEnc" type="file" hidden>
+    <input id="fileEnc" type="file" multiple hidden>
+    <div class="list" id="encList"></div>
     <div class="row">
       <label>口令</label>
       <input id="p1" type="password" autocomplete="new-password" placeholder="至少 6 位，越长越好">
@@ -81,7 +90,7 @@
   <section id="dec" hidden>
     <div class="drop" id="dropDec">
       <b>把 .wepk 拖进来，或者点这儿</b>
-      <i>口令对了才开 · 差一个字都开不出来</i>
+      <i>单份、批量都收 · 口令对了才开 · 差一个字都开不出来</i>
     </div>
     <input id="fileDec" type="file" hidden>
     <div class="row">
@@ -97,12 +106,14 @@
 
   <div id="status"></div>
   <div class="bar" id="bar"><i></i></div>
+  <div class="row" id="outBar" style="display:none"></div>
   <div id="out"></div>
 
   <div class="hint">
     <b>说明</b><br>
     · 加密用浏览器自带的 <code>AES-GCM 256</code>；口令经 <code>PBKDF2-SHA256</code> 拉 20 万次出密钥，盐和 IV 每次随机。<br>
-    · 封出来的文件：<code>BWPK</code> 标记 + 算法参数 + 原文件名和类型 + 密文，谁打开都看不出里面是什么。<br>
+    · 一次可以选任意多份，一起封进同一个 <code>.wepk</code>；对方输一次口令全部倒出来，能单存、能一次全存，也能打成 zip（不压缩，谁都能解）。<br>
+    · 封出来的文件：<code>BWPK</code> 标记 + 算法参数 + 份数 + 密文，谁打开都看不出里面是什么。<br>
     · <b>口令丢了就是真丢了</b>，没有找回、没有后门。<br>
     · 发给别人走「文件」发送，别让聊天软件当图片处理——它一碰就不认识这玩意儿了。<br>
     · 全程在你这台设备的浏览器里算，密文和口令都不离开本机。
@@ -112,11 +123,11 @@
 (function(){
   'use strict';
   var $ = function(id){ return document.getElementById(id); };
-  var MAGIC = 'BWPK', VER = 1, ITER = 200000, SALT_LEN = 16, IV_LEN = 12;
-  var HEAD_MIN = 4 + 1 + 4 + SALT_LEN + IV_LEN + 2 + 2;
+  var MAGIC = 'BWPK', VER1 = 1, VER2 = 2, CUR_VER = 2, ITER = 200000, SALT_LEN = 16, IV_LEN = 12;
+  var HEAD_MIN = 4 + 1 + 4 + SALT_LEN + IV_LEN;
 
   var statusEl = $('status'), bar = $('bar'), barIn = bar.querySelector('i'), outEl = $('out');
-  var curEnc = null, curDec = null;
+  var encFiles = [], curDec = null;
 
   function say(m, err){
     statusEl.textContent = m || '';
@@ -158,21 +169,51 @@
       });
   }
 
-  /* 封装：BWPK + 版本 + 迭代 + 盐 + IV + 名字 + 类型 + 密文 */
-  function buildContainer(iter, salt, iv, name, mime, ct){
-    var n = enc8(name), m = enc8(mime);
-    var head = 4 + 1 + 4 + SALT_LEN + IV_LEN + 2 + n.length + 2 + m.length;
-    var out = new Uint8Array(head + ct.byteLength);
+  /* 明文清单：份数 + 每份(名字长度+名字+类型长度+类型+内容长度+内容) */
+  function buildBundle(items){
+    var parts = [], total = 2;
+    items.forEach(function(it){
+      var n = enc8(it.name || 'file.bin'), m = enc8(it.mime || 'application/octet-stream');
+      total += 2 + n.length + 2 + m.length + 4 + it.data.length;
+      parts.push({ n: n, m: m, d: it.data });
+    });
+    var out = new Uint8Array(total);
+    var dv = new DataView(out.buffer), p = 0;
+    dv.setUint16(p, parts.length, true); p += 2;
+    parts.forEach(function(o){
+      dv.setUint16(p, o.n.length, true); p += 2; out.set(o.n, p); p += o.n.length;
+      dv.setUint16(p, o.m.length, true); p += 2; out.set(o.m, p); p += o.m.length;
+      dv.setUint32(p, o.d.length, true); p += 4; out.set(o.d, p); p += o.d.length;
+    });
+    return out;
+  }
+
+  function parseBundle(b){
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), p = 0, list = [];
+    function u16(){ var v = dv.getUint16(p, true); p += 2; return v; }
+    function u32(){ var v = dv.getUint32(p, true); p += 4; return v; }
+    var n = u16();
+    for(var i = 0; i < n; i++){
+      var nl = u16(), name = dec8(b.subarray(p, p + nl)); p += nl;
+      var ml = u16(), mime = dec8(b.subarray(p, p + ml)); p += ml;
+      var dl = u32(), data = b.subarray(p, p + dl); p += dl;
+      list.push({ name: name, mime: mime, data: data });
+    }
+    return list;
+  }
+
+  /* 外壳：BWPK + 版本 + 迭代 + 盐 + IV + 份数 + 密文 */
+  function buildContainer(iter, salt, iv, count, ct){
+    var HEAD = 4 + 1 + 4 + SALT_LEN + IV_LEN + 2;
+    var out = new Uint8Array(HEAD + ct.byteLength);
     var dv = new DataView(out.buffer);
     out.set(enc8(MAGIC), 0);
-    out[4] = VER;
+    out[4] = CUR_VER;
     dv.setUint32(5, iter, true);
     out.set(salt, 9);
     out.set(iv, 9 + SALT_LEN);
-    var p = 9 + SALT_LEN + IV_LEN;
-    dv.setUint16(p, n.length, true); p += 2; out.set(n, p); p += n.length;
-    dv.setUint16(p, m.length, true); p += 2; out.set(m, p); p += m.length;
-    out.set(new Uint8Array(ct), p);
+    dv.setUint16(9 + SALT_LEN + IV_LEN, count, true);
+    out.set(new Uint8Array(ct), HEAD);
     return out;
   }
 
@@ -181,43 +222,58 @@
     if(dec8(b.subarray(0,4)) !== MAGIC) throw new Error('没有 BWPK 标记，不是封箱文件');
     var dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     var ver = b[4], iter = dv.getUint32(5, true);
-    if(ver !== VER) throw new Error('版本不认识：' + ver);
     var salt = b.subarray(9, 9 + SALT_LEN);
     var iv = b.subarray(9 + SALT_LEN, 9 + SALT_LEN + IV_LEN);
-    var p = 9 + SALT_LEN + IV_LEN;
-    var nl = dv.getUint16(p, true); p += 2;
-    var name = dec8(b.subarray(p, p + nl)); p += nl;
-    var ml = dv.getUint16(p, true); p += 2;
-    var mime = dec8(b.subarray(p, p + ml)); p += ml;
-    return { ver: ver, iter: iter, salt: salt, iv: iv, name: name, mime: mime, data: b.subarray(p) };
+    var p = 9 + SALT_LEN + IV_LEN, count = 1, name = '', mime = '';
+    if(ver === VER2){
+      count = dv.getUint16(p, true); p += 2;
+    }else if(ver === VER1){
+      var nl = dv.getUint16(p, true); p += 2;
+      name = dec8(b.subarray(p, p + nl)); p += nl;
+      var ml = dv.getUint16(p, true); p += 2;
+      mime = dec8(b.subarray(p, p + ml)); p += ml;
+    }else{
+      throw new Error('版本不认识：' + ver);
+    }
+    return { ver: ver, iter: iter, salt: salt, iv: iv, count: count,
+             name: name, mime: mime, data: b.subarray(p) };
   }
 
 /* ---------- 加密封箱 ---------- */
   async function doEncrypt(){
-    if(!curEnc) return;
+    if(!encFiles.length) return;
     var p1 = $('p1').value, p2 = $('p2').value;
     if(p1.length < 6){ say('口令至少 6 位。', true); return; }
     if(p1 !== p2){ say('两遍口令不一样，再对一遍。', true); return; }
     $('doEnc').disabled = true;
     say('正在封箱…'); prog(0.05);
     try{
+      var items = [], raw = 0;
+      for(var i = 0; i < encFiles.length; i++){
+        var bytes = new Uint8Array(await encFiles[i].arrayBuffer());
+        raw += bytes.length;
+        items.push({ name: encFiles[i].name, mime: encFiles[i].type || 'application/octet-stream', data: bytes });
+        prog(0.05 + 0.35 * (i + 1) / encFiles.length);
+      }
+      var bundle = buildBundle(items);
       var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
       var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
       var key = await deriveKey(p1, salt, ITER, 'encrypt');
-      prog(0.5);
-      var raw = new Uint8Array(await curEnc.arrayBuffer());
-      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, raw);
-      prog(0.85);
-      var name = curEnc.name || 'file.bin';
-      var mime = curEnc.type || 'application/octet-stream';
-      var out = buildContainer(ITER, salt, iv, name, mime, ct);
+      prog(0.55);
+      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, bundle);
+      prog(0.9);
+      var out = buildContainer(ITER, salt, iv, items.length, ct);
       var blob = new Blob([out], { type: 'application/octet-stream' });
-      var saveName = name.replace(/\.[^.]+$/, '') + '.wepk';
+      var saveName = items.length === 1
+        ? items[0].name.replace(/\.[^.]+$/, '') + '.wepk'
+        : ('box_' + stamp() + '.wepk');
       download(blob, saveName);
       prog(null);
-      say('封好了 —— ' + saveName + '，' + (blob.size / 1024).toFixed(1) + ' KB。口令别忘，忘了就真没了。');
+      say('封好了 —— ' + saveName + '，装了 ' + items.length + ' 份，' + (blob.size / 1024).toFixed(1) + ' KB。口令别忘，忘了就真没了。');
+      outEl.innerHTML = ''; $('outBar').style.display = 'none';
       card('封箱完成', [
-        '原文件：' + name + '（' + (raw.length / 1024).toFixed(1) + ' KB）',
+        '份数：' + items.length + ' 份',
+        '原始合计：' + (raw / 1024).toFixed(1) + ' KB',
         '输出：' + saveName + '（' + (blob.size / 1024).toFixed(1) + ' KB）',
         '算法：AES-GCM-256 · PBKDF2 20 万次'
       ]);
@@ -225,7 +281,7 @@
       prog(null);
       say('封箱失败：' + (e && e.message ? e.message : e), true);
     }
-    $('doEnc').disabled = !curEnc;
+    $('doEnc').disabled = !encFiles.length;
   }
 
   /* ---------- 解密封箱 ---------- */
@@ -240,33 +296,152 @@
       prog(0.35);
       var key = await deriveKey(pass, box.salt, box.iter, 'decrypt');
       prog(0.7);
-      var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.data);
+      var pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, key, box.data));
       prog(0.95);
-      var blob = new Blob([pt], { type: box.mime || 'application/octet-stream' });
-      download(blob, box.name || 'opened.bin');
+      var items = (box.ver === VER2) ? parseBundle(pt)
+        : [{ name: box.name || 'opened.bin', mime: box.mime || 'application/octet-stream', data: pt }];
       prog(null);
-      say('开箱了 —— ' + box.name + '，' + (pt.byteLength / 1024).toFixed(1) + ' KB。');
-      card('开箱完成', [
-        '文件：' + box.name,
-        '大小：' + (pt.byteLength / 1024).toFixed(1) + ' KB',
-        '类型：' + (box.mime || '未知')
-      ]);
+      say('开箱了 —— 里面 ' + items.length + ' 份，' + (pt.length / 1024).toFixed(1) + ' KB。');
+      renderOpen(items);
     }catch(e){
       prog(null);
       var msg = (e && e.name === 'OperationError') ? '口令不对，或者文件被改过。'
                                                    : ('开箱失败：' + (e && e.message ? e.message : e));
       say(msg, true);
+      outEl.innerHTML = ''; $('outBar').style.display = 'none';
     }
     $('doDec').disabled = !curDec;
+  }
+
+/* ---------- 开箱结果：每份一行，可单存、可全存、可打包 ---------- */
+  function saveItem(it){
+    download(new Blob([it.data], { type: it.mime || 'application/octet-stream' }), it.name || 'file.bin');
+  }
+
+  function stamp(){
+    var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  function renderOpen(items){
+    outEl.innerHTML = '';
+    var bar2 = $('outBar');
+    bar2.innerHTML = ''; bar2.style.display = '';
+
+    var all = document.createElement('button');
+    all.className = 'primary';
+    all.textContent = '全部保存（' + items.length + ' 份）';
+    all.addEventListener('click', function(){
+      items.forEach(function(it, i){ setTimeout(function(){ saveItem(it); }, i * 500); });
+    });
+    bar2.appendChild(all);
+
+    if(items.length > 1){
+      var z = document.createElement('button');
+      z.textContent = '打包成 ZIP';
+      z.addEventListener('click', function(){
+        download(new Blob([zipStore(items)], { type: 'application/zip' }), 'box_' + stamp() + '.zip');
+        say('打包好了 —— ' + items.length + ' 份，一个 zip，解压就是原样。');
+      });
+      bar2.appendChild(z);
+    }
+
+    var tip = document.createElement('span');
+    tip.className = 'meta';
+    tip.textContent = items.length > 1 ? '份数多就用 zip，手机不会反复弹下载确认。' : '';
+    bar2.appendChild(tip);
+
+    items.forEach(function(it){
+      var row = document.createElement('div'); row.className = 'li';
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = it.name;
+      var sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = (it.data.length / 1024).toFixed(1) + ' KB';
+      var b = document.createElement('button'); b.textContent = '保存';
+      b.addEventListener('click', function(){ saveItem(it); });
+      row.appendChild(nm); row.appendChild(sz); row.appendChild(b);
+      outEl.appendChild(row);
+    });
+  }
+
+  /* ---------- ZIP（只做 store，不压缩：一次给全，谁都能解） ---------- */
+  var CRCT = (function(){
+    var t = new Int32Array(256);
+    for(var n = 0; n < 256; n++){
+      var c = n;
+      for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c;
+    }
+    return t;
+  })();
+
+  function crc32(b){
+    var c = -1;
+    for(var i = 0; i < b.length; i++) c = (c >>> 8) ^ CRCT[(c ^ b[i]) & 255];
+    return (c ^ -1) >>> 0;
+  }
+
+  function zipStore(items){
+    var te = new TextEncoder(), chunks = [], cd = [], offset = 0;
+    var now = new Date();
+    var dTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() / 2 | 0)) & 0xFFFF;
+    var dDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+
+    items.forEach(function(it){
+      var nm = te.encode(it.name || 'file.bin');
+      var data = it.data, crc = crc32(data);
+      var lh = new Uint8Array(30 + nm.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true);
+      dv.setUint16(4, 20, true);
+      dv.setUint16(6, 0x0800, true);
+      dv.setUint16(8, 0, true);
+      dv.setUint16(10, dTime, true);
+      dv.setUint16(12, dDate, true);
+      dv.setUint32(14, crc, true);
+      dv.setUint32(18, data.length, true);
+      dv.setUint32(22, data.length, true);
+      dv.setUint16(26, nm.length, true);
+      lh.set(nm, 30);
+      chunks.push(lh, data);
+
+      var ch = new Uint8Array(46 + nm.length), dv2 = new DataView(ch.buffer);
+      dv2.setUint32(0, 0x02014b50, true);
+      dv2.setUint16(4, 20, true);
+      dv2.setUint16(6, 20, true);
+      dv2.setUint16(8, 0x0800, true);
+      dv2.setUint16(10, 0, true);
+      dv2.setUint16(12, dTime, true);
+      dv2.setUint16(14, dDate, true);
+      dv2.setUint32(16, crc, true);
+      dv2.setUint32(20, data.length, true);
+      dv2.setUint32(24, data.length, true);
+      dv2.setUint16(28, nm.length, true);
+      dv2.setUint32(42, offset, true);
+      ch.set(nm, 46);
+      cd.push(ch);
+      offset += lh.length + data.length;
+    });
+
+    var cdSize = cd.reduce(function(s, a){ return s + a.length; }, 0);
+    var eo = new Uint8Array(22), dve = new DataView(eo.buffer);
+    dve.setUint32(0, 0x06054b50, true);
+    dve.setUint16(8, items.length, true);
+    dve.setUint16(10, items.length, true);
+    dve.setUint32(12, cdSize, true);
+    dve.setUint32(16, offset, true);
+
+    var all = chunks.concat(cd, [eo]);
+    var total = all.reduce(function(s, a){ return s + a.length; }, 0);
+    var out = new Uint8Array(total), p = 0;
+    all.forEach(function(a){ out.set(a, p); p += a.length; });
+    return out;
   }
 
 /* ---------- 选文件 ---------- */
   function wireDrop(dropEl, inputEl, cb){
     dropEl.addEventListener('click', function(){ inputEl.click(); });
     inputEl.addEventListener('change', function(e){
-      var f = (e.target.files || [])[0];
+      var fs = Array.prototype.slice.call(e.target.files || []);
       inputEl.value = '';
-      if(f) cb(f);
+      if(fs.length) cb(fs);
     });
     ['dragenter','dragover'].forEach(function(t){
       dropEl.addEventListener(t, function(e){ e.preventDefault(); dropEl.classList.add('hot'); });
@@ -275,21 +450,40 @@
       dropEl.addEventListener(t, function(e){ e.preventDefault(); dropEl.classList.remove('hot'); });
     });
     dropEl.addEventListener('drop', function(e){
-      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if(f) cb(f);
+      var fs = e.dataTransfer ? Array.prototype.slice.call(e.dataTransfer.files || []) : [];
+      if(fs.length) cb(fs);
     });
   }
 
-  wireDrop($('dropEnc'), $('fileEnc'), function(f){
-    curEnc = f;
-    $('pickInfo').textContent = f.name + ' · ' + (f.size / 1024).toFixed(1) + ' KB';
-    $('doEnc').disabled = false;
+  function renderEncList(){
+    var box = $('encList');
+    box.innerHTML = '';
+    encFiles.forEach(function(f, idx){
+      var row = document.createElement('div'); row.className = 'li';
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = f.name;
+      var sz = document.createElement('div'); sz.className = 'sz'; sz.textContent = (f.size / 1024).toFixed(1) + ' KB';
+      var x = document.createElement('button'); x.className = 'x'; x.textContent = '去掉';
+      x.addEventListener('click', function(){ encFiles.splice(idx, 1); renderEncList(); });
+      row.appendChild(nm); row.appendChild(sz); row.appendChild(x);
+      box.appendChild(row);
+    });
+    var sum = encFiles.reduce(function(s, f){ return s + f.size; }, 0);
+    $('pickInfo').textContent = encFiles.length
+      ? ('已选 ' + encFiles.length + ' 份 · 合计 ' + (sum / 1024).toFixed(1) + ' KB')
+      : '还没选文件';
+    $('doEnc').disabled = !encFiles.length;
+  }
+
+  wireDrop($('dropEnc'), $('fileEnc'), function(fs){
+    encFiles = encFiles.concat(fs);
+    renderEncList();
     say('');
   });
 
-  wireDrop($('dropDec'), $('fileDec'), function(f){
-    curDec = f;
-    $('pickInfo2').textContent = f.name + ' · ' + (f.size / 1024).toFixed(1) + ' KB';
+  wireDrop($('dropDec'), $('fileDec'), function(fs){
+    curDec = fs[0];
+    $('pickInfo2').textContent = curDec.name + ' · ' + (curDec.size / 1024).toFixed(1) + ' KB'
+      + (fs.length > 1 ? '（只开后一个）' : '');
     $('doDec').disabled = false;
     say('');
   });
@@ -323,24 +517,33 @@
   /* ---------- 自检 ?selftest=1 ---------- */
   async function selftest(){
     try{
-      var raw = crypto.getRandomValues(new Uint8Array(1024));
+      var a = crypto.getRandomValues(new Uint8Array(1024));
+      var b = crypto.getRandomValues(new Uint8Array(300));
+      var src = [{ name: '甲.bin', mime: 'application/octet-stream', data: a },
+                 { name: '乙 图.png', mime: 'image/png', data: b }];
+      var flat = buildBundle(src);
       var salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
       var iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
       var k1 = await deriveKey('selftest-1234', salt, 10000, 'encrypt');
-      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k1, raw);
-      var bytes = buildContainer(10000, salt, iv, 't.bin', 'application/octet-stream', ct);
+      var ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k1, flat);
+      var bytes = buildContainer(10000, salt, iv, src.length, ct);
       var box = parseContainer(bytes);
       var k2 = await deriveKey('selftest-1234', box.salt, box.iter, 'decrypt');
       var pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k2, box.data));
-      var ok = pt.length === raw.length;
-      for(var i=0; ok && i<raw.length; i++) if(pt[i] !== raw[i]) ok = false;
+      var back = parseBundle(pt);
+      var zs = zipStore(back);
+      var ok = back.length === 2 && box.count === 2 &&
+               back[0].name === '甲.bin' && back[1].name === '乙 图.png' &&
+               back[0].data.length === 1024 && back[1].data.length === 300 &&
+               back[0].data[0] === a[0] && back[1].data[299] === b[299];
       var rejected = false;
       try{
         var k3 = await deriveKey('selftest-1235', box.salt, box.iter, 'decrypt');
         await crypto.subtle.decrypt({ name: 'AES-GCM', iv: box.iv }, k3, box.data);
       }catch(e){ rejected = true; }
-      say('自检：往返' + (ok ? '一致' : '不一致') + ' · 错口令' + (rejected ? '被拒' : '居然通过') +
-          ' · 容器 ' + bytes.length + ' 字节 · 名字 ' + box.name);
+      say('自检：批量' + (ok ? '往返一致' : '不一致') + ' · 份数 ' + back.length +
+          ' · 错口令' + (rejected ? '被拒' : '居然通过') +
+          ' · 容器 ' + bytes.length + ' 字节 · zip ' + zs.length + ' 字节 · 首名 ' + back[0].name);
     }catch(e){
       say('自检失败：' + (e && e.message ? e.message : e), true);
     }
