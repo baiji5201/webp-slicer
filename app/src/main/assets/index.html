@@ -69,6 +69,13 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 <h1>短链<span>台</span></h1>
 <div class="sub">文件 → 一条链接 · 对方点开下原文件 · 逐字节相同</div>
 
+<div class="card" id="lockCard">
+  <div class="t">这间屋锁着</div>
+  <div class="st" id="stLock">输密钥解锁。</div>
+  <input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="密钥">
+  <div class="btns"><button class="primary" id="btnUnlock">解锁</button></div>
+</div>
+
 <div class="card" id="cardToken">
   <div class="t">第一步 · 令牌（只存本机）</div>
   <div class="st" id="stTk">检查中…</div>
@@ -120,6 +127,42 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     say(st, "网页版不能用短链，去 APP 里试。");
     return;
   }
+
+  var lockCard = document.getElementById("lockCard");
+  var keyIn = document.getElementById("key");
+  var btnUnlock = document.getElementById("btnUnlock");
+  var stLock = document.getElementById("stLock");
+  var KEYH = 2163964940;
+
+  function lockAll(){
+    var cs = document.querySelectorAll(".card");
+    for(var i = 0; i < cs.length; i++){ if(cs[i].id !== "lockCard") cs[i].style.display = "none"; }
+    lockCard.style.display = "";
+  }
+  function unlockAll(){
+    var cs = document.querySelectorAll(".card");
+    for(var i = 0; i < cs.length; i++){ cs[i].style.display = ""; }
+    lockCard.style.display = "none";
+  }
+  function kh(s){
+    var v = 2166136261 >>> 0;
+    for(var i = 0; i < s.length; i++){ v ^= s.charCodeAt(i); v = (v * 16777619) >>> 0; }
+    return v;
+  }
+  lockAll();
+  btnUnlock.addEventListener("click", function(){
+    var k = (keyIn.value || "").replace(/\s+/g, "");
+    if(!k){ stLock.className = "st err"; stLock.textContent = "空的不算。"; return; }
+    if(kh(k) === KEYH){
+      keyIn.value = "";
+      unlockAll();
+      checkToken();
+    } else {
+      keyIn.value = "";
+      stLock.className = "st err";
+      stLock.textContent = "不对。";
+    }
+  });
 
   function fold(on){
     tkIn.style.display = on ? "none" : "";
