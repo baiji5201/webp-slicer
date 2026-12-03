@@ -72,9 +72,10 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 <div class="card" id="cardToken">
   <div class="t">第一步 · 令牌（只存本机）</div>
   <div class="st" id="stTk">检查中…</div>
-  <input type="password" id="tk" placeholder="粘贴 ghp_ 开头那串，只在手机本地保存">
+  <input type="password" id="tk" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 ghp_ 开头那串（存下后这栏会收起）">
   <div class="btns">
     <button class="primary" id="btnTk">保存令牌</button>
+    <button id="btnChg" type="button" style="display:none">更换令牌</button>
   </div>
 </div>
 
@@ -104,6 +105,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   var BW = window.BW || null;
   var st = document.getElementById("st"), stTk = document.getElementById("stTk");
   var tkIn = document.getElementById("tk"), btnTk = document.getElementById("btnTk");
+  var btnChg = document.getElementById("btnChg");
   var drop = document.getElementById("drop"), fIn = document.getElementById("fin");
   var btnGo = document.getElementById("btnGo"), btnCopy = document.getElementById("btnCopy");
   var box = document.getElementById("link");
@@ -119,11 +121,18 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     return;
   }
 
+  function fold(on){
+    tkIn.style.display = on ? "none" : "";
+    btnTk.style.display = on ? "none" : "";
+    btnChg.style.display = on ? "" : "none";
+    if(on) tkIn.value = "";
+  }
+
   function checkToken(){
     var has = false;
     try{ has = BW.hasToken() === true; }catch(e){}
-    if(has) say(stTk, "已有令牌，存在本机。要换就粘新的再保存。", "ok");
-    else say(stTk, "还没有令牌。粘一颗 ghp_ 开头的进来。", "err");
+    if(has){ say(stTk, "已有令牌，已加密存在本机。", "ok"); fold(true); }
+    else { say(stTk, "还没有令牌。粘一颗 ghp_ 开头的进来。", "err"); fold(false); }
     return has;
   }
   checkToken();
@@ -134,7 +143,13 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     var ok = false;
     try{ ok = BW.saveToken(t) === true; }catch(e){}
     tkIn.value = "";
-    say(stTk, ok ? "令牌存下了，只在本机。" : "不像令牌（太短了？）", ok ? "ok" : "err");
+    say(stTk, ok ? "令牌已加密存下，只在本机。" : "不像令牌（太短了？）", ok ? "ok" : "err");
+    if(ok) fold(true);
+  });
+
+  btnChg.addEventListener("click", function(){
+    fold(false);
+    try{ tkIn.focus(); }catch(e){}
   });
 
   function pick(f){
