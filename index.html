@@ -1447,11 +1447,38 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
   var btns = document.querySelectorAll(".tb");
   var panes = { frame: document.getElementById("f-frame"), cipher: document.getElementById("f-cipher") };
   var done = {};
+  function hookFrame(f){
+    try{
+      var w = f.contentWindow;
+      if(!w || w.__bwHooked) return;
+      w.__bwHooked = true;
+      var oc = w.HTMLAnchorElement.prototype.click;
+      w.HTMLAnchorElement.prototype.click = function(){
+        try{
+          if(this.href && this.href.indexOf("blob:") === 0 && this.download && w.BW){
+            var nm = this.download, url = this.href;
+            w.fetch(url).then(function(r){ return r.arrayBuffer(); }).then(function(buf){
+              var a = new Uint8Array(buf), s = "", C = 32768;
+              for(var i = 0; i < a.length; i += C){
+                s += String.fromCharCode.apply(null, a.subarray(i, i + C));
+              }
+              w.BW.saveFile(nm, btoa(s));
+            }).catch(function(){});
+            return;
+          }
+        }catch(e){}
+        return oc.apply(this, arguments);
+      };
+    }catch(e){}
+  }
   function boot(p){
     if(done[p]) return;
     var t = document.getElementById("t-" + p);
     if(!t) return;
     done[p] = true;
+    if(window.BW){
+      panes[p].addEventListener("load", function(){ hookFrame(panes[p]); });
+    }
     panes[p].srcdoc = t.innerHTML;
   }
   function show(p){
