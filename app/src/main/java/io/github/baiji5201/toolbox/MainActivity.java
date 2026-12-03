@@ -226,8 +226,10 @@ public class MainActivity extends Activity {
                 String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
                         java.util.Locale.US).format(new java.util.Date());
                 String path = "s/" + stamp + "-" + safe;
-                String body = "{"message":"share " + safe + "","content":""
-                        + Base64.encodeToString(data, Base64.NO_WRAP) + ""}";
+                org.json.JSONObject jo = new org.json.JSONObject();
+                jo.put("message", "share " + safe);
+                jo.put("content", Base64.encodeToString(data, Base64.NO_WRAP));
+                String body = jo.toString();
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection)
                         new java.net.URL("https://api.github.com/repos/baiji5201/webp-slicer/contents/"
                                 + path).openConnection();
