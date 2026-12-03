@@ -202,6 +202,56 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean hasToken() {
+            return getSharedPreferences("cfg", 0).getString("tk", "").length() > 20;
+        }
+
+        @JavascriptInterface
+        public boolean saveToken(String t) {
+            if (t == null) return false;
+            t = t.trim();
+            if (t.length() < 20) return false;
+            getSharedPreferences("cfg", 0).edit().putString("tk", t).apply();
+            return true;
+        }
+
+        @JavascriptInterface
+        public String uploadShare(String name, String b64) {
+            try {
+                String tk = getSharedPreferences("cfg", 0).getString("tk", "");
+                if (tk.length() < 20) return "ERR no-token";
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                String safe = (name == null || name.length() == 0) ? "file.bin"
+                        : name.replaceAll("[^A-Za-z0-9._-]", "_");
+                String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
+                        java.util.Locale.US).format(new java.util.Date());
+                String path = "s/" + stamp + "-" + safe;
+                String body = "{"message":"share " + safe + "","content":""
+                        + Base64.encodeToString(data, Base64.NO_WRAP) + ""}";
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                        new java.net.URL("https://api.github.com/repos/baiji5201/webp-slicer/contents/"
+                                + path).openConnection();
+                c.setRequestMethod("PUT");
+                c.setDoOutput(true);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(90000);
+                c.setRequestProperty("Authorization", "token " + tk);
+                c.setRequestProperty("User-Agent", "ToolBox");
+                c.setRequestProperty("Content-Type", "application/json");
+                java.io.OutputStream os = c.getOutputStream();
+                os.write(body.getBytes("UTF-8"));
+                os.flush();
+                os.close();
+                int code = c.getResponseCode();
+                c.disconnect();
+                if (code != 200 && code != 201) return "ERR HTTP " + code;
+                return "OK https://baiji5201.github.io/webp-slicer/" + path;
+            } catch (Exception e) {
+                return "ERR " + e.getMessage();
+            }
+        }
+
+        @JavascriptInterface
         public void openDownloads() {
             try {
                 java.io.File box = new java.io.File(
