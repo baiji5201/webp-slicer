@@ -25,10 +25,83 @@ public class MainActivity extends Activity {
     private WebView wv;
     private ValueCallback<Uri[]> filePathCallback;
 
+    private static final String PREF = "cfg";
+    private static final String KS = "AndroidKeyStore";
+    private static final String KA = "tbx_k";
+
+    private javax.crypto.SecretKey kKey() {
+        try {
+            java.security.KeyStore ks = java.security.KeyStore.getInstance(KS);
+            ks.load(null);
+            if (!ks.containsAlias(KA)) {
+                javax.crypto.KeyGenerator kg = javax.crypto.KeyGenerator.getInstance("AES", KS);
+                android.security.keystore.KeyGenParameterSpec spec =
+                        new android.security.keystore.KeyGenParameterSpec.Builder(KA,
+                                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT |
+                                android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                                .setKeySize(256)
+                                .build();
+                kg.init(spec);
+                return kg.generateKey();
+            }
+            return (javax.crypto.SecretKey) ks.getKey(KA, null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String tkPut(String t) {
+        try {
+            javax.crypto.SecretKey k = kKey();
+            if (k == null) return null;
+            javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(javax.crypto.Cipher.ENCRYPT_MODE, k);
+            byte[] iv = c.getIV();
+            byte[] ct = c.doFinal(t.getBytes("UTF-8"));
+            byte[] all = new byte[iv.length + ct.length];
+            System.arraycopy(iv, 0, all, 0, iv.length);
+            System.arraycopy(ct, 0, all, iv.length, ct.length);
+            String v = "v1:" + Base64.encodeToString(all, Base64.NO_WRAP);
+            getSharedPreferences(PREF, 0).edit().putString("tk_e", v).remove("tk").apply();
+            return v;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String tkGet() {
+        android.content.SharedPreferences sp = getSharedPreferences(PREF, 0);
+        String v = sp.getString("tk_e", "");
+        if (v != null && v.startsWith("v1:")) {
+            try {
+                byte[] all = Base64.decode(v.substring(3), Base64.DEFAULT);
+                javax.crypto.SecretKey k = kKey();
+                if (k != null) {
+                    javax.crypto.Cipher c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+                    c.init(javax.crypto.Cipher.DECRYPT_MODE, k,
+                            new javax.crypto.spec.GCMParameterSpec(128, all, 0, 12));
+                    String t = new String(c.doFinal(all, 12, all.length - 12), "UTF-8");
+                    if (t.length() > 20) return t;
+                }
+            } catch (Exception e) {
+            }
+        }
+        String old = sp.getString("tk", "");
+        if (old != null && old.length() > 20) {
+            tkPut(old);
+            return old;
+        }
+        return "";
+    }
+
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
+        WebView.setWebContentsDebuggingEnabled(false);
         wv = new WebView(this);
         WebSettings s = wv.getSettings();
         s.setJavaScriptEnabled(true);
@@ -203,7 +276,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public boolean hasToken() {
-            return getSharedPreferences("cfg", 0).getString("tk", "").length() > 20;
+            return tkGet().length() > 20;
         }
 
         @JavascriptInterface
@@ -211,14 +284,13 @@ public class MainActivity extends Activity {
             if (t == null) return false;
             t = t.trim();
             if (t.length() < 20) return false;
-            getSharedPreferences("cfg", 0).edit().putString("tk", t).apply();
-            return true;
+            return tkPut(t) != null;
         }
 
         @JavascriptInterface
         public String uploadShare(String name, String b64) {
             try {
-                String tk = getSharedPreferences("cfg", 0).getString("tk", "");
+                String tk = tkGet();
                 if (tk.length() < 20) return "ERR no-token";
                 byte[] data = Base64.decode(b64, Base64.DEFAULT);
                 String safe = (name == null || name.length() == 0) ? "file.bin"
