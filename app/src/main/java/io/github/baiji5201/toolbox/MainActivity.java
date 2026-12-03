@@ -121,7 +121,8 @@ public class MainActivity extends Activity {
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 cv.put(MediaStore.MediaColumns.MIME_TYPE, guessMime(name));
-                cv.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS + "/工具台");
                 Uri uri = getContentResolver()
                         .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri == null) {
@@ -132,9 +133,30 @@ public class MainActivity extends Activity {
                 os.write(data);
                 os.flush();
                 os.close();
-                toast("Saved to Downloads: " + name);
+                toast("已保存到 下载/工具台：" + name);
             } catch (Exception e) {
                 toast("Save failed: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public void openDownloads() {
+            try {
+                java.io.File sub = new java.io.File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "工具台");
+                String docId = sub.exists()
+                        ? "primary:Download/工具台"
+                        : "primary:Download";
+                Uri uri = android.provider.DocumentsContract.buildDocumentUri(
+                        "com.android.externalstorage.documents", docId);
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(uri,
+                        android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                toast("No file manager: " + e.getMessage());
             }
         }
 
