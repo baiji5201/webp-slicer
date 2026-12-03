@@ -19,8 +19,346 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 </style>
 </head>
 <body>
-<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button><button class="tb" id="btnSaveDir" hidden>保存位置</button></nav>
-<main><iframe id="f-frame" title="拆帧台"></iframe><iframe id="f-cipher" title="封箱台" hidden></iframe></main>
+<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button><button class="tb" data-p="text">字串台</button><button class="tb" id="btnSaveDir" hidden>保存位置</button></nav>
+<main><iframe id="f-frame" title="拆帧台"></iframe><iframe id="f-cipher" title="封箱台" hidden></iframe><iframe id="f-text" title="字串台" hidden></iframe></main>
+<template id="t-text">
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>字串台 · 文件 ⇄ 字串</title>
+<style>
+  :root{--bg:#120e14;--card:#1b1520;--line:#33283c;--ink:#e8e2ee;--dim:#9a8fa8;
+        --red:#b3243f;--red2:#e0435f;--silver:#cfc6da}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a2b 0%,var(--bg) 60%);
+       color:var(--ink);min-height:100vh;padding:18px 16px 60px;
+       font:15px/1.6 -apple-system,"Noto Sans SC","PingFang SC",sans-serif}
+  h1{font-size:19px;margin:0 0 4px;font-weight:600;letter-spacing:.5px}
+  h1 span{color:var(--red2)}
+  h1 em{font-style:normal;font-size:11.5px;color:#0f0a13;background:var(--silver);
+        border-radius:999px;padding:2px 8px;margin-left:8px;vertical-align:2px}
+  .sub{color:var(--dim);font-size:12.5px;margin-bottom:10px}
+  .cap{display:inline-block;font-size:12px;color:#8fe0a8;border:1px solid #2e5940;
+       background:#152019;border-radius:999px;padding:3px 11px;margin-bottom:6px;letter-spacing:.3px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+        padding:14px;margin-top:14px}
+  .card .t{font-weight:600;font-size:14px;margin-bottom:10px}
+  .drop{border:1.5px dashed var(--line);border-radius:14px;background:#161020;
+        padding:24px 16px;text-align:center;transition:.18s;cursor:pointer}
+  .drop.hot{border-color:var(--red2);background:#241a25}
+  .drop b{display:block;font-size:14.5px;margin-bottom:6px}
+  .drop i{font-style:normal;color:var(--dim);font-size:12.5px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;align-items:flex-end}
+  .row label{flex:1 1 180px;font-size:12.5px;color:var(--dim)}
+  .row label.ck{flex:0 0 auto;display:flex;gap:6px;align-items:center;color:var(--silver)}
+  input[type=text],textarea{width:100%;margin-top:5px;font:inherit;font-size:13.5px;color:var(--ink);
+    background:#0d0a10;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  textarea{resize:vertical;line-height:1.45;word-break:break-all;
+    font-family:ui-monospace,Menlo,Consolas,monospace}
+  #out{height:150px;margin-top:12px}
+  #inp{height:130px}
+  .btns{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+  button{font:inherit;font-size:13.5px;color:var(--ink);background:#241b2c;border:1px solid var(--line);
+         border-radius:10px;padding:9px 15px;cursor:pointer;transition:.15s}
+  button:hover{border-color:#5a4468;background:#2c2136}
+  button:disabled{opacity:.38;cursor:not-allowed}
+  button.primary{background:linear-gradient(180deg,var(--red),#8d1a30);border-color:#d1425c}
+  button.primary:hover{background:linear-gradient(180deg,var(--red2),var(--red))}
+  .st{font-size:12.5px;color:var(--dim);margin-top:11px;word-break:break-all}
+  .st.err{color:#ff8098}
+  .st.ok{color:#8fe0a8}
+  .hint{font-size:12px;color:var(--dim);margin-top:12px;border-top:1px dashed var(--line);padding-top:10px}
+  .hint b{color:var(--silver);font-weight:600}
+</style>
+</head>
+<body>
+<h1>字串<span>台</span><em>v1.0</em></h1>
+<div class="sub">文件 ⇄ 一串字符 · 逐字节可逆 · 口令错了解不出 · 不联网 · 不上传</div>
+<div class="cap" id="cap">纯前端 · 无服务器 · 全程在本机</div>
+
+<div class="card">
+  <div class="t">一、文件 → 字串</div>
+  <div class="drop" id="drop">
+    <b>把文件拖进来，或者点这儿</b>
+    <i>图片、文档、压缩包都行 · 一次一份</i>
+    <input type="file" id="fin" hidden>
+  </div>
+  <div class="row">
+    <label>口令（可留空）<input type="text" id="key1" placeholder="留空＝谁拿到都能解"></label>
+    <label class="ck"><input type="checkbox" id="zip1" checked>先压一道（无损）</label>
+  </div>
+  <div class="btns">
+    <button class="primary" id="btnEnc" disabled>生成字串</button>
+    <button id="btnCopy" disabled>复制</button>
+    <button id="btnTxt" disabled>存成 .txt</button>
+  </div>
+  <div class="st" id="st1">还没选文件。</div>
+  <textarea id="out" readonly placeholder="生成的字串会出现在这里"></textarea>
+</div>
+
+<div class="card">
+  <div class="t">二、字串 → 文件</div>
+  <textarea id="inp" placeholder="把字串贴进来（以 BJ1. 开头，整段别动）"></textarea>
+  <div class="row">
+    <label>口令（跟生成时一致）<input type="text" id="key2" placeholder="没设就留空"></label>
+  </div>
+  <div class="btns">
+    <button class="primary" id="btnDec">还原并保存</button>
+  </div>
+  <div class="st" id="st2">等待粘贴。</div>
+</div>
+
+<div class="hint">
+  <b>它做了什么：</b>文件按字节读进来，可选的走一道无损压缩，再把位流切成 6 位一组，映射到 64 个字符上
+  （填了口令就把字符表按口令打乱）。解的时候用同一张口令推出的表倒推回去——一个字节不丢，
+  还原出来跟原件一模一样，图片不掉画质。<br>
+  <b>不是加密：</b>口令只打乱字符表，挡不住存心的行家。真要保密，去「封箱台」。
+</div>
+<script>
+(function(){
+  "use strict";
+  var AB = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var TAG = "BJ1.";
+  var ZB = (typeof CompressionStream !== "undefined") && (typeof DecompressionStream !== "undefined");
+
+  var fIn = document.getElementById("fin"), drop = document.getElementById("drop");
+  var key1 = document.getElementById("key1"), zip1 = document.getElementById("zip1");
+  var st1 = document.getElementById("st1"), out = document.getElementById("out");
+  var btnEnc = document.getElementById("btnEnc"), btnCopy = document.getElementById("btnCopy");
+  var btnTxt = document.getElementById("btnTxt");
+  var inp = document.getElementById("inp"), key2 = document.getElementById("key2");
+  var st2 = document.getElementById("st2"), btnDec = document.getElementById("btnDec");
+  var cap = document.getElementById("cap");
+  var curFile = null, curStr = "";
+
+  if(!ZB){
+    zip1.checked = false; zip1.disabled = true;
+    cap.textContent = "纯前端 · 无服务器 · 本机不支持压缩流，已关掉压缩";
+  }
+
+  function say(el, txt, kind){ el.className = "st" + (kind ? " " + kind : ""); el.textContent = txt; }
+
+  function fnv(b){
+    var h = 2166136261 >>> 0;
+    for(var i=0;i<b.length;i++){ h ^= b[i]; h = Math.imul(h, 16777619) >>> 0; }
+    return h >>> 0;
+  }
+
+  function tableFor(key){
+    var t = AB.split("");
+    if(!key) return t;
+    var h = 2166136261 >>> 0, i;
+    for(i=0;i<key.length;i++){ h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    var s = h || 1;
+    function rnd(){ s ^= (s << 13); s >>>= 0; s ^= (s >>> 17); s ^= (s << 5); s >>>= 0; return s; }
+    for(i=t.length-1;i>0;i--){
+      var k = rnd() % (i+1), tmp = t[i];
+      t[i] = t[k]; t[k] = tmp;
+    }
+    return t;
+  }
+
+  function encBytes(bytes, key){
+    var t = tableFor(key), o = [], i = 0;
+    while(i + 3 <= bytes.length){
+      var b0 = bytes[i], b1 = bytes[i+1], b2 = bytes[i+2];
+      o.push(t[b0 >> 2], t[((b0 & 3) << 4) | (b1 >> 4)],
+             t[((b1 & 15) << 2) | (b2 >> 6)], t[b2 & 63]);
+      i += 3;
+    }
+    var rem = bytes.length - i;
+    if(rem === 1){
+      o.push(t[bytes[i] >> 2], t[(bytes[i] & 3) << 4]);
+    } else if(rem === 2){
+      var x = bytes[i], y = bytes[i+1];
+      o.push(t[x >> 2], t[((x & 3) << 4) | (y >> 4)], t[(y & 15) << 2]);
+    }
+    return o.join("");
+  }
+
+  function decStr(str, key){
+    var t = tableFor(key), map = {}, i;
+    for(i=0;i<t.length;i++) map[t[i]] = i;
+    var vals = [], bad = 0;
+    for(i=0;i<str.length;i++){
+      var v = map[str.charAt(i)];
+      if(v === undefined){ bad++; if(bad > 3) break; continue; }
+      vals.push(v);
+    }
+    if(bad) throw new Error("字串里混进了不认识的字符——口令不对，或复制时少了一截");
+    var rem = vals.length % 4;
+    if(rem === 1) throw new Error("字串长度不对，多半是被掐断了");
+    var arr = [], p = 0;
+    while(p + 4 <= vals.length){
+      var v0 = vals[p], v1 = vals[p+1], v2 = vals[p+2], v3 = vals[p+3];
+      arr.push((v0 << 2) | (v1 >> 4), ((v1 & 15) << 4) | (v2 >> 2), ((v2 & 3) << 6) | v3);
+      p += 4;
+    }
+    if(rem === 2){
+      arr.push((vals[p] << 2) | (vals[p+1] >> 4));
+    } else if(rem === 3){
+      arr.push((vals[p] << 2) | (vals[p+1] >> 4), ((vals[p+1] & 15) << 4) | (vals[p+2] >> 2));
+    }
+    return new Uint8Array(arr);
+  }
+  function deflateRaw(bytes){
+    if(!ZB) return Promise.resolve(bytes);
+    return new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw")))
+      .arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+  }
+  function inflateRaw(bytes){
+    return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")))
+      .arrayBuffer().then(function(ab){ return new Uint8Array(ab); });
+  }
+
+  function pack(name, data, key, doZip){
+    var nb = new TextEncoder().encode(name || "file.bin");
+    var chain = doZip ? deflateRaw(data) : Promise.resolve(data);
+    return chain.then(function(packed){
+      var flags = (doZip ? 1 : 0) | (key ? 2 : 0);
+      var h = fnv(packed);
+      var head = new Uint8Array(7 + nb.length);
+      head[0] = flags;
+      head[1] = h & 255; head[2] = (h >>> 8) & 255;
+      head[3] = (h >>> 16) & 255; head[4] = (h >>> 24) & 255;
+      head[5] = nb.length & 255; head[6] = (nb.length >>> 8) & 255;
+      head.set(nb, 7);
+      var full = new Uint8Array(head.length + packed.length);
+      full.set(head, 0); full.set(packed, head.length);
+      return { flags: flags, body: full, raw: data.length, packed: packed.length };
+    });
+  }
+
+  function unpack(payload, key){
+    if(payload.length < 7) throw new Error("内容太短，不像咱生成的字串");
+    var flags = payload[0];
+    var crc = (payload[1] | (payload[2] << 8) | (payload[3] << 16) | (payload[4] << 24)) >>> 0;
+    var nl = payload[5] | (payload[6] << 8);
+    if(payload.length < 7 + nl) throw new Error("名字段残缺");
+    var name = new TextDecoder().decode(payload.subarray(7, 7 + nl));
+    var data = payload.subarray(7 + nl);
+    if(crc !== fnv(data)) throw new Error("校验不过——口令不对，或字串被改过");
+    var chain = (flags & 1) ? inflateRaw(data) : Promise.resolve(data);
+    return chain.then(function(raw){
+      return { name: name, bytes: raw, zipped: (flags & 1) === 1, packed: data.length };
+    });
+  }
+
+  function save(blob, name){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); if(a.parentNode) a.parentNode.removeChild(a); }, 5000);
+  }
+function pickFile(f){
+    if(!f) return;
+    curFile = f;
+    btnEnc.disabled = false;
+    say(st1, "已选中：" + f.name + " · " + f.size + " 字节 —— 点「生成字串」");
+  }
+
+  drop.addEventListener("click", function(){ fIn.click(); });
+  fIn.addEventListener("change", function(){ pickFile(fIn.files && fIn.files[0]); });
+  ["dragenter","dragover"].forEach(function(e){
+    drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.add("hot"); });
+  });
+  ["dragleave","drop"].forEach(function(e){
+    drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.remove("hot"); });
+  });
+  drop.addEventListener("drop", function(ev){
+    var dt = ev.dataTransfer;
+    pickFile(dt && dt.files && dt.files[0]);
+  });
+
+  btnEnc.addEventListener("click", function(){
+    if(!curFile) return;
+    var key = key1.value || "", doZip = zip1.checked;
+    btnEnc.disabled = true;
+    say(st1, "读文件、封包里……");
+    var fr = new FileReader();
+    fr.onload = function(){
+      var bytes = new Uint8Array(fr.result);
+      pack(curFile.name, bytes, key, doZip).then(function(r){
+        curStr = TAG + encBytes(r.body, key);
+        out.value = curStr;
+        btnCopy.disabled = false; btnTxt.disabled = false; btnEnc.disabled = false;
+        say(st1, "成了 · 原件 " + r.raw + " 字节 → 载荷 " + r.body.length + " 字节 · 字串 " +
+                 curStr.length + " 字" + (key ? " · 有口令" : " · 无口令") +
+                 ((r.flags & 1) ? " · 已压缩" : " · 未压缩"), "ok");
+      }).catch(function(e){ btnEnc.disabled = false; say(st1, "出错：" + e.message, "err"); });
+    };
+    fr.onerror = function(){ btnEnc.disabled = false; say(st1, "读文件失败", "err"); };
+    fr.readAsArrayBuffer(curFile);
+  });
+
+  btnCopy.addEventListener("click", function(){
+    if(!curStr) return;
+    function fb(){
+      out.focus(); out.select();
+      try{ document.execCommand("copy"); say(st1, "已复制（备用通道）", "ok"); }
+      catch(e){ say(st1, "复制被拦了，长按文本框手动全选", "err"); }
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(curStr).then(function(){ say(st1, "已复制到剪贴板", "ok"); }, fb);
+    } else fb();
+  });
+
+  btnTxt.addEventListener("click", function(){
+    if(!curStr) return;
+    var nm = (curFile ? curFile.name : "text") + ".txt";
+    save(new Blob([curStr], { type: "text/plain" }), nm);
+    say(st1, "已导出 " + nm, "ok");
+  });
+
+  btnDec.addEventListener("click", function(){
+    var s = (inp.value || "").replace(/\s+/g, "");
+    var key = key2.value || "";
+    if(!s){ say(st2, "先粘一段字串进来", "err"); return; }
+    if(s.slice(0, 4) !== TAG){ say(st2, "开头不对，应该是 " + TAG, "err"); return; }
+    btnDec.disabled = true;
+    say(st2, "解字串、校校验、还原中……");
+    try{
+      var payload = decStr(s.slice(4), key);
+      unpack(payload, key).then(function(r){
+        save(new Blob([r.bytes], { type: "application/octet-stream" }), r.name);
+        btnDec.disabled = false;
+        say(st2, "还原成功 · " + r.name + " · " + r.bytes.length + " 字节" +
+                 (r.zipped ? "（原压过，已解开）" : "") + " —— 已交给下载", "ok");
+      }).catch(function(e){ btnDec.disabled = false; say(st2, "还原失败：" + e.message, "err"); });
+    } catch(e){
+      btnDec.disabled = false;
+      say(st2, "还原失败：" + e.message, "err");
+    }
+  });
+
+  if(location.search.indexOf("selftest") >= 0){
+    (function(){
+      var bytes = new Uint8Array(1024), i;
+      for(i=0;i<bytes.length;i++) bytes[i] = (i * 37 + 11) & 255;
+      var key = "baiji";
+      pack("自检.bin", bytes, key, ZB).then(function(r){
+        var s = TAG + encBytes(r.body, key);
+        return unpack(decStr(s.slice(4), key), key).then(function(o){
+          var same = (o.name === "自检.bin") && (o.bytes.length === bytes.length);
+          if(same){ for(var k=0;k<bytes.length;k++){ if(o.bytes[k] !== bytes[k]){ same = false; break; } } }
+          var refused = false;
+          try{ unpack(decStr(s.slice(4), "bad"), "bad"); }catch(e){ refused = true; }
+          say(st1, "自检：" + (same ? "往返一致" : "往返不一致") + " · 字节 " + o.bytes.length +
+                   " · 名字 " + o.name + " · 字串 " + s.length + " 字 · 错口令被拒 " +
+                   (refused ? "是" : "否"), (same && refused) ? "ok" : "err");
+        });
+      }).catch(function(e){ say(st1, "自检出错：" + e.message, "err"); });
+    })();
+  }
+})();
+</script>
+</body>
+</html>
+</template>
 <template id="t-frame">
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -1452,7 +1790,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
       try{ if(window.BW.openDownloads) window.BW.openDownloads(); }catch(e){}
     });
   }
-  var panes = { frame: document.getElementById("f-frame"), cipher: document.getElementById("f-cipher") };
+  var panes = { frame: document.getElementById("f-frame"), cipher: document.getElementById("f-cipher"), text: document.getElementById("f-text") };
   var done = {};
   function hookFrame(f){
     try{
@@ -1499,7 +1837,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
     b.addEventListener("click", function(){ show(b.getAttribute("data-p")); });
   });
   var h = (location.hash || "").replace("#","");
-  show(h === "cipher" ? "cipher" : "frame");
+  show(h === "cipher" || h === "text" ? h : "frame");
 })();
 </script>
 </body>
