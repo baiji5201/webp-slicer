@@ -19,7 +19,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 </style>
 </head>
 <body>
-<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button><button class="tb" data-p="text">字串台</button><button class="tb" data-p="about">关于台</button><button class="tb" id="btnSaveDir" hidden>保存位置</button></nav>
+<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button><button class="tb" data-p="text">字串台</button><button class="tb" data-p="about" id="btnAbout" hidden>关于台</button><button class="tb" id="btnSaveDir" hidden>保存位置</button></nav>
 <main><iframe id="f-frame" title="拆帧台"></iframe><iframe id="f-cipher" title="封箱台" hidden></iframe><iframe id="f-text" title="字串台" hidden></iframe><iframe id="f-about" title="关于台" hidden></iframe></main>
 <template id="t-about">
 <!DOCTYPE html>
@@ -1989,6 +1989,8 @@ function pickFile(f){
     b.addEventListener("click", function(){ show(b.getAttribute("data-p")); });
   });
   var h = (location.hash || "").replace("#","");
+  var abBtn = document.getElementById("btnAbout");
+  if(abBtn && window.BW && window.BW.version){ abBtn.hidden = false; }
   show(panes[h] ? h : "frame");
 })();
 </script>
