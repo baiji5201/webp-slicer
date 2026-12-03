@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
                 cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
                 cv.put(MediaStore.MediaColumns.MIME_TYPE, guessMime(name));
                 cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS + "/工具台");
+                        Environment.DIRECTORY_DOWNLOADS + "/ToolBox");
                 Uri uri = getContentResolver()
                         .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
                 if (uri == null) {
@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
                 os.write(data);
                 os.flush();
                 os.close();
-                toast("已保存到 下载/工具台：" + name);
+                toast("Saved: Download/ToolBox/" + name);
             } catch (Exception e) {
                 toast("Save failed: " + e.getMessage());
             }
@@ -142,19 +142,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openDownloads() {
             try {
-                java.io.File sub = new java.io.File(
+                java.io.File box = new java.io.File(
                         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        "工具台");
-                String docId = sub.exists()
-                        ? "primary:Download/工具台"
-                        : "primary:Download";
+                        "ToolBox");
+                String docId = "primary:Download/ToolBox";
+                if (!box.exists()) {
+                    try {
+                        ContentValues cv = new ContentValues();
+                        cv.put(MediaStore.MediaColumns.DISPLAY_NAME, "readme.txt");
+                        cv.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                        cv.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                                Environment.DIRECTORY_DOWNLOADS + "/ToolBox");
+                        Uri u = getContentResolver()
+                                .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                        OutputStream os = getContentResolver().openOutputStream(u);
+                        os.write("Files made by ToolBox go here.".getBytes("UTF-8"));
+                        os.flush();
+                        os.close();
+                    } catch (Exception ignored) {
+                        docId = "primary:Download";
+                    }
+                }
                 Uri uri = android.provider.DocumentsContract.buildDocumentUri(
                         "com.android.externalstorage.documents", docId);
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setDataAndType(uri,
                         android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
+                i.setComponent(new android.content.ComponentName(
+                        "com.google.android.documentsui",
+                        "com.android.documentsui.files.FilesActivity"));
+                try {
+                    startActivity(i);
+                } catch (Exception e) {
+                    i.setComponent(null);
+                    startActivity(Intent.createChooser(i, "Open folder"));
+                }
             } catch (Exception e) {
                 toast("No file manager: " + e.getMessage());
             }
