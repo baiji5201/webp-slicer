@@ -10,16 +10,27 @@ android {
         applicationId "io.github.baiji5201.toolbox"
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
+    }
+
+    signingConfigs {
+        toolbox {
+            storeFile file("../keystore.jks")
+            storePassword "baiji123456"
+            keyAlias "toolbox"
+            keyPassword "baiji123456"
+        }
     }
 
     buildTypes {
         debug {
             minifyEnabled false
+            signingConfig signingConfigs.toolbox
         }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.toolbox
         }
     }
 
