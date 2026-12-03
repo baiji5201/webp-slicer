@@ -47,6 +47,29 @@ public class MainActivity extends Activity {
         wv.setBackgroundColor(0xFF120E14);
         wv.addJavascriptInterface(new Bridge(), "BW");
 
+        wv.setDownloadListener(new android.webkit.DownloadListener() {
+            @Override
+            public void onDownloadStart(String url, String ua, String cd,
+                                        String mime, long len) {
+                try {
+                    android.app.DownloadManager dm = (android.app.DownloadManager)
+                            getSystemService(DOWNLOAD_SERVICE);
+                    android.app.DownloadManager.Request r =
+                            new android.app.DownloadManager.Request(Uri.parse(url));
+                    r.setTitle("ToolBox update");
+                    r.setMimeType("application/vnd.android.package-archive");
+                    r.setNotificationVisibility(
+                            android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,
+                            "ToolBox/toolbox_update.apk");
+                    dm.enqueue(r);
+                    toast("Download started - tap the notification to install");
+                } catch (Exception e) {
+                    toast("Download failed: " + e.getMessage());
+                }
+            }
+        });
+
         wv.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onShowFileChooser(WebView view,
@@ -136,6 +159,45 @@ public class MainActivity extends Activity {
                 toast("Saved: Download/ToolBox/" + name);
             } catch (Exception e) {
                 toast("Save failed: " + e.getMessage());
+            }
+        }
+
+        @JavascriptInterface
+        public String version() {
+            try {
+                android.content.pm.PackageInfo pi =
+                        getPackageManager().getPackageInfo(getPackageName(), 0);
+                String vn = pi.versionName == null ? "?" : pi.versionName;
+                int vc = android.os.Build.VERSION.SDK_INT >= 28
+                        ? (int) pi.getLongVersionCode() : pi.versionCode;
+                return vn + "|" + vc;
+            } catch (Exception e) {
+                return "?|0";
+            }
+        }
+
+        @JavascriptInterface
+        public String httpGet(String url) {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(15000);
+                c.setRequestProperty("User-Agent", "ToolBox");
+                c.setInstanceFollowRedirects(true);
+                int code = c.getResponseCode();
+                if (code != 200) return "!ERR " + code;
+                java.io.InputStream in = c.getInputStream();
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                in.close();
+                return bo.toString("UTF-8");
+            } catch (Exception e) {
+                return "!ERR " + e.getMessage();
+            } finally {
+                if (c != null) c.disconnect();
             }
         }
 
