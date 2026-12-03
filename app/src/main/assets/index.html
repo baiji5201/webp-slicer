@@ -19,7 +19,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 </style>
 </head>
 <body>
-<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button></nav>
+<nav><b>工具台</b><button class="tb on" data-p="frame">拆帧台</button><button class="tb" data-p="cipher">封箱台</button><button class="tb" id="btnSaveDir" hidden>保存位置</button></nav>
 <main><iframe id="f-frame" title="拆帧台"></iframe><iframe id="f-cipher" title="封箱台" hidden></iframe></main>
 <template id="t-frame">
 <!DOCTYPE html>
@@ -1444,7 +1444,14 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 <script>
 (function(){
   "use strict";
-  var btns = document.querySelectorAll(".tb");
+  var btns = document.querySelectorAll(".tb[data-p]");
+  var dirBtn = document.getElementById("btnSaveDir");
+  if(dirBtn && window.BW){
+    dirBtn.hidden = false;
+    dirBtn.addEventListener("click", function(){
+      try{ if(window.BW.openDownloads) window.BW.openDownloads(); }catch(e){}
+    });
+  }
   var panes = { frame: document.getElementById("f-frame"), cipher: document.getElementById("f-cipher") };
   var done = {};
   function hookFrame(f){
