@@ -32,6 +32,15 @@ jobs:
       - name: Copy apk to web root
         run: cp app/build/outputs/apk/debug/app-debug.apk toolbox.apk
 
+      - name: Write version.json
+        run: |
+          VC=$(grep -oP 'versionCode\s+\K[0-9]+' app/build.gradle)
+          VN=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle)
+          SZ=$(stat -c%s toolbox.apk)
+          printf '{"versionCode":%s,"versionName":"%s","size":%s,"apk":"toolbox.apk","updated":"%s"}
+' "$VC" "$VN" "$SZ" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > version.json
+          cat version.json
+
       - name: Upload apk artifact
         uses: actions/upload-artifact@v4
         with:
@@ -42,6 +51,6 @@ jobs:
         run: |
           git config user.name "baiji-ci"
           git config user.email "ci@users.noreply.github.com"
-          git add -f toolbox.apk
+          git add -f toolbox.apk version.json
           git commit -m "build: toolbox.apk [skip ci]" || echo "no change"
           git push origin HEAD:main || echo "push skipped"
