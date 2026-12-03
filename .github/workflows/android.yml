@@ -26,7 +26,8 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build debug apk
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          gradle assembleDebug --no-daemon --stacktrace             || (echo "retry 1"; sleep 30; gradle assembleDebug --no-daemon)             || (echo "retry 2"; sleep 60; gradle assembleDebug --no-daemon)
 
       - name: Copy apk to web root
         run: cp app/build/outputs/apk/debug/app-debug.apk toolbox.apk
